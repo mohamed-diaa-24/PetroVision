@@ -51,11 +51,12 @@ Rules in the code:
 
 | Layer | File |
 |---|---|
-| BLL contract | `src/PetroVision.BLL/Interfaces/IEventNotifier.cs` |
+| BLL contract | `src/PetroVision.BLL/Interfaces/IEventNotifier.cs`, `CameraChangeActions.cs` |
 | Emit points | `DetectionService`, `AlertService`, `IncidentService`, `CameraService`, `CameraRequestService` |
-| Hub, groups, event names | `src/PetroVision.API/Hubs/EventsHub.cs` |
+| Hub, groups, event names, payloads | `src/PetroVision.API/Hubs/` (`EventsHub`, `EventGroups`, `EventNames`, `*Payload`) |
 | SignalR implementation | `src/PetroVision.API/Services/SignalREventNotifier.cs` |
-| Wiring (`AddSignalR`, JSON enums, `access_token`, `MapHub`) | `src/PetroVision.API/Program.cs` |
+| Wiring (`AddSignalR`, JSON enums, `MapHub`) | `src/PetroVision.API/Extensions/RealtimeExtensions.cs` |
+| `access_token` for the hub / evidence / live view | `src/PetroVision.API/Extensions/JwtAuthenticationExtensions.cs`, `QueryTokenPaths.cs` |
 | Browser client | `frontend/js/realtime.js` |
 | Test page | `frontend/signalr-test.html` |
 
