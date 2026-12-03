@@ -55,8 +55,3 @@ public class SignalREventNotifier : IEventNotifier
         }
     }
 }
-
-// Serialized as camelCase: { cameraId, health, lastSeenAt } and { action, cameraId, camera }
-public record CameraStatusChangedPayload(int CameraId, CameraHealth Health, DateTime? LastSeenAt);
-
-public record CamerasChangedPayload(string Action, int CameraId, CameraDto? Camera);
