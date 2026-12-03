@@ -10,8 +10,15 @@ public class SessionValidator : ISessionValidator
     private static readonly TimeSpan ActivityResolution = TimeSpan.FromMinutes(1);
 
     private readonly PetroVisionDbContext _db;
+    private readonly TimeProvider _time;
 
-    public SessionValidator(PetroVisionDbContext db) => _db = db;
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public SessionValidator(PetroVisionDbContext db, TimeProvider time)
+    {
+        _db = db;
+        _time = time;
+    }
 
     public async Task<bool> ValidateAsync(int userId, string? securityStamp)
     {
@@ -24,7 +31,7 @@ public class SessionValidator : ISessionValidator
             return false;
 
         // Keeps "online / last active" accurate without writing on every request.
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         if (user.LastActiveAt is null || now - user.LastActiveAt.Value > ActivityResolution)
         {
             user.LastActiveAt = now;

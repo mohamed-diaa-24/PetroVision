@@ -11,13 +11,15 @@ public class EvidenceCleanupService : BackgroundService
     private readonly LocalEvidenceStorage _storage;
     private readonly EvidenceOptions _options;
     private readonly ILogger<EvidenceCleanupService> _logger;
+    private readonly TimeProvider _time;
 
     public EvidenceCleanupService(LocalEvidenceStorage storage, IOptions<EvidenceOptions> options,
-        ILogger<EvidenceCleanupService> logger)
+        ILogger<EvidenceCleanupService> logger, TimeProvider time)
     {
         _storage = storage;
         _options = options.Value;
         _logger = logger;
+        _time = time;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -28,23 +30,34 @@ public class EvidenceCleanupService : BackgroundService
         {
             try
             {
-                var oldestKept = DateTime.UtcNow.Date.AddDays(-_options.RetentionDays).ToString("yyyyMMdd");
-                foreach (var folder in Directory.EnumerateDirectories(_storage.Root))
-                {
-                    var day = Path.GetFileName(folder);
-                    if (day.Length == 8 && day.All(char.IsAsciiDigit) && string.CompareOrdinal(day, oldestKept) < 0)
-                    {
-                        Directory.Delete(folder, recursive: true);
-                        _logger.LogInformation("Evidence retention: deleted {Day}", day);
-                    }
-                }
+                DeleteExpiredFolders();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Evidence retention run failed");
             }
 
-            await Task.Delay(Interval, stoppingToken);
+            await Task.Delay(Interval, _time, stoppingToken);
         }
+    }
+
+    // One retention pass: deletes day folders older than RetentionDays. Returns how many were deleted.
+    public int DeleteExpiredFolders()
+    {
+        var oldestKept = _time.GetUtcNow().UtcDateTime.Date.AddDays(-_options.RetentionDays).ToString("yyyyMMdd");
+        var deleted = 0;
+
+        foreach (var folder in Directory.EnumerateDirectories(_storage.Root))
+        {
+            var day = Path.GetFileName(folder);
+            if (day.Length == 8 && day.All(char.IsAsciiDigit) && string.CompareOrdinal(day, oldestKept) < 0)
+            {
+                Directory.Delete(folder, recursive: true);
+                deleted++;
+                _logger.LogInformation("Evidence retention: deleted {Day}", day);
+            }
+        }
+
+        return deleted;
     }
 }

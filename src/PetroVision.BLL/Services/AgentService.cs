@@ -17,12 +17,16 @@ public class AgentService : IAgentService
     private readonly PetroVisionDbContext _db;
     private readonly ICurrentUser _user;
     private readonly IAuditLogger _audit;
+    private readonly TimeProvider _time;
 
-    public AgentService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit)
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public AgentService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit, TimeProvider time)
     {
         _db = db;
         _user = user;
         _audit = audit;
+        _time = time;
     }
 
     private int DepartmentId => _user.DepartmentId
@@ -82,7 +86,8 @@ public class AgentService : IAgentService
             Status = UserStatus.Active,
             DepartmentId = departmentId,
             MustChangePassword = true,
-            Permissions = dto.Permissions.Distinct().Select(p => new AgentPermission { Permission = p }).ToList()
+            Permissions = dto.Permissions.Distinct().Select(p => new AgentPermission { Permission = p }).ToList(),
+            CreatedAt = UtcNow
         };
 
         _db.Users.Add(agent);
@@ -176,7 +181,7 @@ public class AgentService : IAgentService
         return $"PV-{body}!";
     }
 
-    private static AgentDto ToDto(User u) => new()
+    private AgentDto ToDto(User u) => new()
     {
         Id = u.Id,
         FullName = u.FullName,
@@ -184,7 +189,7 @@ public class AgentService : IAgentService
         Email = u.Email,
         Status = u.Status,
         IsOnline = u.Status == UserStatus.Active && u.LastActiveAt.HasValue
-                   && DateTime.UtcNow - u.LastActiveAt.Value <= OnlineWindow,
+                   && UtcNow - u.LastActiveAt.Value <= OnlineWindow,
         LastActiveAt = u.LastActiveAt,
         CreatedAt = u.CreatedAt,
         Permissions = u.Permissions.Select(p => p.Permission).OrderBy(p => p).ToList()

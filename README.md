@@ -8,6 +8,8 @@ Backend: ASP.NET Core Web API (3-tier: API / BLL / DAL), EF Core + SQL Server, J
 - `src/PetroVision.API` - Presentation layer (controllers)
 - `src/PetroVision.BLL` - Business logic layer (services, DTOs)
 - `src/PetroVision.DAL` - Data access layer (entities, DbContext)
+- `tests/PetroVision.BLL.Tests` - Unit tests for the business rules (services on SQLite in memory)
+- `tests/PetroVision.API.IntegrationTests` - The real API over HTTP (`WebApplicationFactory`) on SQLite + demo seed
 
 ## Run
 
@@ -19,6 +21,20 @@ dotnet run --project src/PetroVision.API
 Swagger: `/swagger` (Development). Seeded accounts: manager `1001` / `Manager@123`,
 agent `4710` / `Agent@123`, owner `1002` / `Owner@123` (login accepts employee ID or email).
 `src/PetroVision.API/PetroVision.API.http` has a sample request for every area.
+
+## Tests
+
+```bash
+dotnet test
+```
+
+No SQL Server, Docker or AI engine needed: both projects use SQLite in memory.
+
+- **Unit tests** call the services directly with fakes (`FakeCurrentUser`, `RecordingEventNotifier`,
+  `FakeEmailSender`) and a `FakeTimeProvider`, so cooldowns and expiry times are tested without waiting.
+  Services read the clock through the injected `TimeProvider`; never call `DateTime.UtcNow` in a service.
+- **Integration tests** run the real pipeline (JWT, policies, `X-Api-Key`, multipart, evidence files, Swagger).
+  `PetroVisionApiFactory` swaps SQL Server for SQLite and loads the same seed data as Development.
 
 ## Run with Docker (API + SQL Server + AI engine)
 

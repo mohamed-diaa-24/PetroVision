@@ -4,4 +4,8 @@
     <Project Path="src/PetroVision.BLL/PetroVision.BLL.csproj" />
     <Project Path="src/PetroVision.DAL/PetroVision.DAL.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PetroVision.API.IntegrationTests/PetroVision.API.IntegrationTests.csproj" />
+    <Project Path="tests/PetroVision.BLL.Tests/PetroVision.BLL.Tests.csproj" />
+  </Folder>
 </Solution>

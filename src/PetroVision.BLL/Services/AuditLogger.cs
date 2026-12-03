@@ -11,11 +11,15 @@ public class AuditLogger : IAuditLogger
 
     private readonly PetroVisionDbContext _db;
     private readonly ICurrentUser _user;
+    private readonly TimeProvider _time;
 
-    public AuditLogger(PetroVisionDbContext db, ICurrentUser user)
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public AuditLogger(PetroVisionDbContext db, ICurrentUser user, TimeProvider time)
     {
         _db = db;
         _user = user;
+        _time = time;
     }
 
     public void Add(AuditAction action, string entityType, int? entityId, string item,
@@ -33,7 +37,7 @@ public class AuditLogger : IAuditLogger
             Details = details,
             UserId = actorUserId ?? (_user.UserId > 0 ? _user.UserId : null),
             DepartmentId = departmentId ?? _user.DepartmentId,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = UtcNow
         });
     }
 }

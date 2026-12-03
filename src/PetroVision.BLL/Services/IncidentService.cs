@@ -17,15 +17,19 @@ public class IncidentService : IIncidentService
     private readonly IAuditLogger _audit;
     private readonly IEventNotifier _events;
     private readonly ILogger<IncidentService> _logger;
+    private readonly TimeProvider _time;
+
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
     public IncidentService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit,
-        IEventNotifier events, ILogger<IncidentService> logger)
+        IEventNotifier events, ILogger<IncidentService> logger, TimeProvider time)
     {
         _db = db;
         _user = user;
         _audit = audit;
         _events = events;
         _logger = logger;
+        _time = time;
     }
 
     private int DepartmentId => _user.DepartmentId
@@ -91,7 +95,8 @@ public class IncidentService : IIncidentService
             CameraId = camera.Id,
             Type = dto.Type,
             Status = IncidentStatus.Active,
-            Note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim()
+            Note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim(),
+            CreatedAt = UtcNow
         };
 
         _db.Incidents.Add(incident);
@@ -133,7 +138,7 @@ public class IncidentService : IIncidentService
 
         incident.Status = IncidentStatus.Closed;
         incident.Note = note.Trim();
-        incident.ClosedAt = DateTime.UtcNow;
+        incident.ClosedAt = UtcNow;
         incident.HandlerId ??= _user.UserId;
 
         _audit.Add(AuditAction.IncidentClosed, nameof(Incident), incident.Id, $"Incident #{incident.Id}", incident.Note);

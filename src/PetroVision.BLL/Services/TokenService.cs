@@ -12,8 +12,15 @@ namespace PetroVision.BLL.Services;
 public class TokenService : ITokenService
 {
     private readonly JwtSettings _settings;
+    private readonly TimeProvider _time;
 
-    public TokenService(IOptions<JwtSettings> settings) => _settings = settings.Value;
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public TokenService(IOptions<JwtSettings> settings, TimeProvider time)
+    {
+        _settings = settings.Value;
+        _time = time;
+    }
 
     public (string Token, DateTime ExpiresAt) CreateToken(User user)
     {
@@ -33,7 +40,7 @@ public class TokenService : ITokenService
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Key));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var expires = DateTime.UtcNow.AddMinutes(_settings.ExpiryMinutes);
+        var expires = UtcNow.AddMinutes(_settings.ExpiryMinutes);
 
         var token = new JwtSecurityToken(
             issuer: _settings.Issuer,
