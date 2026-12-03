@@ -10,9 +10,11 @@ public partial class LocalEvidenceStorage : IEvidenceStorage
     public const string UrlPrefix = "/api/Evidence/";
 
     private readonly string _root;
+    private readonly TimeProvider _time;
 
-    public LocalEvidenceStorage(IOptions<EvidenceOptions> options, IWebHostEnvironment env)
+    public LocalEvidenceStorage(IOptions<EvidenceOptions> options, IWebHostEnvironment env, TimeProvider time)
     {
+        _time = time;
         var path = options.Value.Path;
         _root = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(path) ? path : System.IO.Path.Combine(env.ContentRootPath, path));
         Directory.CreateDirectory(_root);
@@ -22,7 +24,7 @@ public partial class LocalEvidenceStorage : IEvidenceStorage
 
     public async Task<string> SaveAsync(Stream content, string extension, int cameraId, CancellationToken ct = default)
     {
-        var day = DateTime.UtcNow.ToString("yyyyMMdd");
+        var day = _time.GetUtcNow().UtcDateTime.ToString("yyyyMMdd");
         var file = $"cam{cameraId}-{Guid.NewGuid():N}.{extension}";
         var folder = System.IO.Path.Combine(_root, day);
         Directory.CreateDirectory(folder);

@@ -18,12 +18,16 @@ public class DetectionService : IDetectionService
     private readonly PetroVisionDbContext _db;
     private readonly IEventNotifier _events;
     private readonly ILogger<DetectionService> _logger;
+    private readonly TimeProvider _time;
 
-    public DetectionService(PetroVisionDbContext db, IEventNotifier events, ILogger<DetectionService> logger)
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public DetectionService(PetroVisionDbContext db, IEventNotifier events, ILogger<DetectionService> logger, TimeProvider time)
     {
         _db = db;
         _events = events;
         _logger = logger;
+        _time = time;
     }
 
     public async Task<DetectionResultDto> ProcessAsync(DetectionDto dto)
@@ -34,7 +38,7 @@ public class DetectionService : IDetectionService
             ?? throw new NotFoundException("Camera not found.");
 
         var previousHealth = camera.Health;
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
 
         // Any detection proves the camera is alive.
         camera.Health = CameraHealth.Online;
@@ -132,7 +136,7 @@ public class DetectionService : IDetectionService
         var previousHealth = camera.Health;
         camera.Health = dto.IsOnline ? CameraHealth.Online : CameraHealth.Offline;
         camera.LastFps = dto.IsOnline ? dto.Fps : null;
-        if (dto.IsOnline) camera.LastSeenAt = DateTime.UtcNow;
+        if (dto.IsOnline) camera.LastSeenAt = UtcNow;
 
         await _db.SaveChangesAsync();
 

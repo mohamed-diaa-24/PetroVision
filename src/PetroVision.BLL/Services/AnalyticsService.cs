@@ -14,11 +14,15 @@ public class AnalyticsService : IAnalyticsService
 
     private readonly PetroVisionDbContext _db;
     private readonly ICurrentUser _user;
+    private readonly TimeProvider _time;
 
-    public AnalyticsService(PetroVisionDbContext db, ICurrentUser user)
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public AnalyticsService(PetroVisionDbContext db, ICurrentUser user, TimeProvider time)
     {
         _db = db;
         _user = user;
+        _time = time;
     }
 
     public async Task<AnalyticsDto> GetAsync(int days, int? departmentId)
@@ -30,7 +34,7 @@ public class AnalyticsService : IAnalyticsService
             ? departmentId
             : _user.DepartmentId ?? throw new ForbiddenException("Your account is not assigned to a department yet.");
 
-        var to = DateTime.UtcNow;
+        var to = UtcNow;
         var from = to.Date.AddDays(-(days - 1));          // whole days, today included
         var previousFrom = from.AddDays(-days);
 

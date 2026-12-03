@@ -17,15 +17,19 @@ public class AlertService : IAlertService
     private readonly IAuditLogger _audit;
     private readonly IEventNotifier _events;
     private readonly ILogger<AlertService> _logger;
+    private readonly TimeProvider _time;
+
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
     public AlertService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit,
-        IEventNotifier events, ILogger<AlertService> logger)
+        IEventNotifier events, ILogger<AlertService> logger, TimeProvider time)
     {
         _db = db;
         _user = user;
         _audit = audit;
         _events = events;
         _logger = logger;
+        _time = time;
     }
 
     private int DepartmentId => _user.DepartmentId
@@ -70,7 +74,7 @@ public class AlertService : IAlertService
 
         alert.Status = AlertStatus.Acknowledged;
         alert.HandledById = _user.UserId;
-        alert.HandledAt = DateTime.UtcNow;
+        alert.HandledAt = UtcNow;
 
         _audit.Add(AuditAction.AlertAcknowledged, nameof(Alert), alert.Id, $"Alert #{alert.Id}");
         await _db.SaveChangesAsync();
@@ -90,7 +94,7 @@ public class AlertService : IAlertService
         alert.Status = AlertStatus.Dismissed;
         alert.DismissReason = reason;
         alert.HandledById = _user.UserId;
-        alert.HandledAt = DateTime.UtcNow;
+        alert.HandledAt = UtcNow;
 
         _audit.Add(AuditAction.AlertDismissed, nameof(Alert), alert.Id, $"Alert #{alert.Id}", $"Reason: {reason}");
         await _db.SaveChangesAsync();
@@ -123,7 +127,8 @@ public class AlertService : IAlertService
             Confidence = alert.Confidence,
             EvidenceUrl = alert.EvidenceUrl,
             Note = $"Escalated from alert #{alert.Id}",
-            SourceAlertId = alert.Id
+            SourceAlertId = alert.Id,
+            CreatedAt = UtcNow
         };
 
         var alertStatusChanged = alert.Status == AlertStatus.New;
@@ -131,7 +136,7 @@ public class AlertService : IAlertService
         {
             alert.Status = AlertStatus.Acknowledged;
             alert.HandledById = _user.UserId;
-            alert.HandledAt = DateTime.UtcNow;
+            alert.HandledAt = UtcNow;
         }
 
         _db.Incidents.Add(incident);

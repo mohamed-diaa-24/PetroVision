@@ -19,13 +19,17 @@ public class AuthService : IAuthService
     private readonly ITokenService _tokens;
     private readonly IAuditLogger _audit;
     private readonly IEmailSender _email;
+    private readonly TimeProvider _time;
 
-    public AuthService(PetroVisionDbContext db, ITokenService tokens, IAuditLogger audit, IEmailSender email)
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public AuthService(PetroVisionDbContext db, ITokenService tokens, IAuditLogger audit, IEmailSender email, TimeProvider time)
     {
         _db = db;
         _tokens = tokens;
         _audit = audit;
         _email = email;
+        _time = time;
     }
 
     public async Task<LoginResponseDto> LoginAsync(LoginRequestDto request)
@@ -49,7 +53,7 @@ public class AuthService : IAuthService
                 throw new ForbiddenException("Your account has expired. Please contact your manager.");
         }
 
-        user.LastActiveAt = DateTime.UtcNow;
+        user.LastActiveAt = UtcNow;
         await _db.SaveChangesAsync();
 
         return CreateLoginResponse(user);
@@ -80,7 +84,8 @@ public class AuthService : IAuthService
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             Role = request.Role,
             Status = UserStatus.Pending,
-            DepartmentId = request.DepartmentId
+            DepartmentId = request.DepartmentId,
+            CreatedAt = UtcNow
         });
 
         await _db.SaveChangesAsync();
@@ -153,7 +158,7 @@ public class AuthService : IAuthService
         var user = await FindByIdentifierAsync(dto.Identifier);
         if (user is null || user.Status != UserStatus.Active) return response;
 
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         var issuedAt = user.PasswordResetExpiresAt - ResetCodeLifetime;
         if (issuedAt.HasValue && now - issuedAt.Value < ResetCodeResendDelay) return response;
 
@@ -176,7 +181,7 @@ public class AuthService : IAuthService
 
         var user = await FindByIdentifierAsync(dto.Identifier);
         if (user is null || user.Status != UserStatus.Active
-            || user.PasswordResetCodeHash is null || user.PasswordResetExpiresAt < DateTime.UtcNow)
+            || user.PasswordResetCodeHash is null || user.PasswordResetExpiresAt < UtcNow)
             throw new BadRequestException(invalid);
 
         if (!BCrypt.Net.BCrypt.Verify(dto.Code, user.PasswordResetCodeHash))

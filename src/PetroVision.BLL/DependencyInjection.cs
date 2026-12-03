@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Services;
 using PetroVision.BLL.Settings;
@@ -16,6 +17,9 @@ public static class DependencyInjection
 
         services.AddDataAccess(connectionString);
         services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));
+
+        // Every "now" in the business layer comes from here, so tests can use a FakeTimeProvider.
+        services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IAuthService, AuthService>();

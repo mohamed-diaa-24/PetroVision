@@ -15,12 +15,16 @@ public class NotesService : INotesService
     private readonly PetroVisionDbContext _db;
     private readonly ICurrentUser _user;
     private readonly IAuditLogger _audit;
+    private readonly TimeProvider _time;
 
-    public NotesService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit)
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+
+    public NotesService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit, TimeProvider time)
     {
         _db = db;
         _user = user;
         _audit = audit;
+        _time = time;
     }
 
     private int DepartmentId => _user.DepartmentId
@@ -48,10 +52,11 @@ public class NotesService : INotesService
             Title = dto.Title.Trim(),
             Message = dto.Message.Trim(),
             IsPinned = dto.IsPinned,
-            AuthorId = _user.UserId
+            AuthorId = _user.UserId,
+            CreatedAt = UtcNow
         };
         // The author has obviously seen it.
-        announcement.Reads.Add(new AnnouncementRead { UserId = _user.UserId });
+        announcement.Reads.Add(new AnnouncementRead { UserId = _user.UserId, ReadAt = UtcNow });
 
         _db.Announcements.Add(announcement);
         await _db.SaveChangesAsync();
@@ -69,7 +74,7 @@ public class NotesService : INotesService
 
         if (!await _db.AnnouncementReads.AnyAsync(r => r.AnnouncementId == id && r.UserId == _user.UserId))
         {
-            _db.AnnouncementReads.Add(new AnnouncementRead { AnnouncementId = announcement.Id, UserId = _user.UserId });
+            _db.AnnouncementReads.Add(new AnnouncementRead { AnnouncementId = announcement.Id, UserId = _user.UserId, ReadAt = UtcNow });
             await _db.SaveChangesAsync();
         }
 
@@ -154,7 +159,8 @@ public class NotesService : INotesService
             DepartmentId = DepartmentId,
             Title = dto.Title.Trim(),
             Details = dto.Details.Trim(),
-            AuthorId = _user.UserId
+            AuthorId = _user.UserId,
+            CreatedAt = UtcNow
         };
 
         _db.HandoverNotes.Add(note);
@@ -174,7 +180,7 @@ public class NotesService : INotesService
 
         if (!await _db.HandoverReads.AnyAsync(r => r.HandoverNoteId == id && r.UserId == _user.UserId))
         {
-            _db.HandoverReads.Add(new HandoverRead { HandoverNoteId = id, UserId = _user.UserId });
+            _db.HandoverReads.Add(new HandoverRead { HandoverNoteId = id, UserId = _user.UserId, ReadAt = UtcNow });
             await _db.SaveChangesAsync();
         }
 

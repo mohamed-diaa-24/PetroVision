@@ -17,15 +17,19 @@ public class CameraRequestService : ICameraRequestService
     private readonly IAuditLogger _audit;
     private readonly IEventNotifier _events;
     private readonly ILogger<CameraRequestService> _logger;
+    private readonly TimeProvider _time;
+
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
     public CameraRequestService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit,
-        IEventNotifier events, ILogger<CameraRequestService> logger)
+        IEventNotifier events, ILogger<CameraRequestService> logger, TimeProvider time)
     {
         _db = db;
         _user = user;
         _audit = audit;
         _events = events;
         _logger = logger;
+        _time = time;
     }
 
     private int DepartmentId => _user.DepartmentId
@@ -45,7 +49,8 @@ public class CameraRequestService : ICameraRequestService
             Type = dto.Type,
             DepartmentId = departmentId,
             RequestedById = _user.UserId,
-            Reason = Clean(dto.Reason)
+            Reason = Clean(dto.Reason),
+            CreatedAt = UtcNow
         };
 
         if (dto.Type == CameraRequestType.Add)
@@ -159,7 +164,8 @@ public class CameraRequestService : ICameraRequestService
                     StreamUrl = request.StreamUrl,
                     DepartmentId = request.DepartmentId,
                     Health = CameraHealth.Offline,
-                    ModelConfigs = ParseModels(request.Models).Select(t => new CameraModelConfig { Type = t }).ToList()
+                    ModelConfigs = ParseModels(request.Models).Select(t => new CameraModelConfig { Type = t }).ToList(),
+                    CreatedAt = UtcNow
                 };
                 _db.Cameras.Add(camera);
                 await _db.SaveChangesAsync();
@@ -196,7 +202,7 @@ public class CameraRequestService : ICameraRequestService
             {
                 var camera = ActiveCamera(request);
                 camera.IsDeleted = true;
-                camera.DeletedAt = DateTime.UtcNow;
+                camera.DeletedAt = UtcNow;
                 camera.Health = CameraHealth.Offline;
                 detail = camera.Name;
 
@@ -256,7 +262,7 @@ public class CameraRequestService : ICameraRequestService
         request.Status = status;
         request.ReviewNote = note;
         request.ReviewedById = _user.UserId;
-        request.ReviewedAt = DateTime.UtcNow;
+        request.ReviewedAt = UtcNow;
     }
 
     private Task<bool> NameTakenAsync(int departmentId, string name, int? exceptCameraId)

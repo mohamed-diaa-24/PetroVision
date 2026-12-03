@@ -17,15 +17,19 @@ public class CameraService : ICameraService
     private readonly IAuditLogger _audit;
     private readonly IEventNotifier _events;
     private readonly ILogger<CameraService> _logger;
+    private readonly TimeProvider _time;
+
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
     public CameraService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit,
-        IEventNotifier events, ILogger<CameraService> logger)
+        IEventNotifier events, ILogger<CameraService> logger, TimeProvider time)
     {
         _db = db;
         _user = user;
         _audit = audit;
         _events = events;
         _logger = logger;
+        _time = time;
     }
 
     // Every query is limited to the current user's department and hides removed cameras.
@@ -81,7 +85,8 @@ public class CameraService : ICameraService
                 .GroupBy(m => m.Type)
                 .Select(g => g.Last())
                 .Select(ToConfig)
-                .ToList()
+                .ToList(),
+            CreatedAt = UtcNow
         };
 
         _db.Cameras.Add(camera);
@@ -188,7 +193,7 @@ public class CameraService : ICameraService
 
         // Soft delete: alerts and incidents keep pointing at this camera for the audit trail.
         camera.IsDeleted = true;
-        camera.DeletedAt = DateTime.UtcNow;
+        camera.DeletedAt = UtcNow;
         camera.Health = CameraHealth.Offline;
         _audit.Add(AuditAction.CameraDeleted, nameof(Camera), camera.Id, camera.Name);
         await _db.SaveChangesAsync();
