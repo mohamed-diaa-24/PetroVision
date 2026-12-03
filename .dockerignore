@@ -10,3 +10,4 @@
 .env
 *.patch
 frontend/
+tests/
