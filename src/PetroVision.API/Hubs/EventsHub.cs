@@ -38,21 +38,3 @@ public class EventsHub : Hub
         await base.OnConnectedAsync();
     }
 }
-
-public static class EventGroups
-{
-    public const string Owners = "owners";
-
-    public static string Department(int departmentId) => $"dept-{departmentId}";
-}
-
-// Client event names (keep in sync with frontend/js/realtime.js).
-public static class EventNames
-{
-    public const string AlertCreated = "AlertCreated";
-    public const string AlertUpdated = "AlertUpdated";
-    public const string IncidentCreated = "IncidentCreated";
-    public const string IncidentUpdated = "IncidentUpdated";
-    public const string CameraStatusChanged = "CameraStatusChanged";
-    public const string CamerasChanged = "CamerasChanged";
-}

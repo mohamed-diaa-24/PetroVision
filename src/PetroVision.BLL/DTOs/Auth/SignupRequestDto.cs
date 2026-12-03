@@ -1,0 +1,26 @@
+using System.ComponentModel.DataAnnotations;
+using PetroVision.DAL.Enums;
+
+namespace PetroVision.BLL.DTOs;
+
+public class SignupRequestDto
+{
+    [Required, StringLength(100, MinimumLength = 3)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required, StringLength(20)]
+    public string EmployeeCode { get; set; } = string.Empty;
+
+    [Required, EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    [Required, MinLength(8)]
+    public string Password { get; set; } = string.Empty;
+
+    // Agent requests are reviewed by the department manager, Manager requests by the owner.
+    [EnumDataType(typeof(UserRole))]
+    public UserRole Role { get; set; } = UserRole.Agent;
+
+    [Range(1, int.MaxValue)]
+    public int DepartmentId { get; set; }
+}

@@ -19,10 +19,3 @@ public interface IEventNotifier
     // action: "created" | "updated" | "deleted" (camera is null when deleted)
     Task CamerasChangedAsync(int departmentId, string action, int cameraId, CameraDto? camera);
 }
-
-public static class CameraChangeActions
-{
-    public const string Created = "created";
-    public const string Updated = "updated";
-    public const string Deleted = "deleted";
-}
