@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.DTOs;
@@ -20,10 +19,4 @@ public class AlertDto
     public string? HandledBy { get; set; }
     public DateTime? HandledAt { get; set; }
     public DismissReason? DismissReason { get; set; }
-}
-
-public class DismissAlertDto
-{
-    [EnumDataType(typeof(DismissReason))]
-    public DismissReason Reason { get; set; }
 }
