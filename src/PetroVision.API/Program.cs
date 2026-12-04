@@ -16,7 +16,8 @@ builder.Services
     .AddAppRateLimits()
     .AddJwtAuthentication(builder.Configuration)
     .AddAppAuthorization()
-    .AddFrontendCors();
+    .AddFrontendCors()
+    .AddReverseProxySupport(builder.Configuration);
 
 var app = builder.Build();
 

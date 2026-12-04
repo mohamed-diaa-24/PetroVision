@@ -1,14 +1,16 @@
-# PetroVision 360 - full stack: SQL Server + API + AI engine (PPE + fire/smoke).
+# PetroVision 360 - full stack: SQL Server + API + AI engine (PPE + fire/smoke) + web frontend.
 #
-# Folder layout expected (the AI repo next to this one):
+# Folder layout expected (the other repos next to this one):
 #   D:\Projects\PetroVision              <- this repo (run the commands here)
 #   D:\Projects\PetroVision-AI-engine    <- https://github.com/PetroVision-360/PetroVision-AI-engine
+#   D:\Projects\PetroVision-frontEnd     <- https://github.com/mohamed-ibrahem123/PetroVision-frontEnd
+#                                           (another folder name: set FRONTEND_PATH in .env)
 #
 #   copy .env.example .env      (then fill it in)
 #   docker compose up --build
 #
-# API + Swagger: http://localhost:5187/swagger    AI engine: http://localhost:8000/docs
-# Open frontend/live-view.html in a browser and sign in.
+# Web app: http://localhost:3000    API + Swagger: http://localhost:5187/swagger    AI engine: http://localhost:8000/docs
+# Frontend only, without the camera / AI engine:   docker compose up --build frontend
 name: petrovision
 
 services:
@@ -37,6 +39,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=PetroVision;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;"
       Detection__ApiKey: ${DETECTION_API_KEY:?set DETECTION_API_KEY in .env (16+ characters)}
+      # Requests from the frontend's nginx arrive from a Docker network address: trust its
+      # X-Forwarded-For so the per-IP login rate limit sees the real user, not the proxy.
+      ReverseProxy__TrustedNetworks__0: 172.16.0.0/12
     ports:
       - "5187:8080"
     volumes:
@@ -68,6 +73,18 @@ services:
       - ai-models:/models          # CLIP / YOLO download cache, kept between restarts
     ports:
       - "8000:8000"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  frontend:
+    build: ${FRONTEND_PATH:-../PetroVision-frontEnd}
+    # nginx serves the React app and forwards /api and /hubs to the api service,
+    # so the browser only ever talks to http://localhost:3000.
+    environment:
+      API_UPSTREAM: http://api:8080
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
     depends_on:
       - api
     restart: unless-stopped

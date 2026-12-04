@@ -8,10 +8,14 @@ public class SignupRequestDto
     [Required, StringLength(100, MinimumLength = 3)]
     public string FullName { get; set; } = string.Empty;
 
+    // Login treats any identifier containing '@' as an email, so a code with '@' could never sign in.
     [Required, StringLength(20)]
+    [RegularExpression(@"^\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*$",
+        ErrorMessage = "Employee code may only contain letters, digits, '.', '_' and '-'.")]
     public string EmployeeCode { get; set; } = string.Empty;
 
-    [Required, EmailAddress]
+    // 150 = the Users.Email column; longer values failed with a database error (500) instead of a 400.
+    [Required, EmailAddress, StringLength(150)]
     public string Email { get; set; } = string.Empty;
 
     [Required, MinLength(8)]

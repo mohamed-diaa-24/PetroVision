@@ -36,9 +36,9 @@ No SQL Server, Docker or AI engine needed: both projects use SQLite in memory.
 - **Integration tests** run the real pipeline (JWT, policies, `X-Api-Key`, multipart, evidence files, Swagger).
   `PetroVisionApiFactory` swaps SQL Server for SQLite and loads the same seed data as Development.
 
-## Run with Docker (API + SQL Server + AI engine)
+## Run with Docker (API + SQL Server + AI engine + web frontend)
 
-With the AI repo cloned next to this one (`..\PetroVision-AI-engine`):
+With the AI repo (`..\PetroVision-AI-engine`) and the frontend repo (`..\PetroVision-frontEnd`) cloned next to this one:
 
 ```bash
 copy .env.example .env        # fill in the passwords, API key and camera RTSP URL
@@ -51,7 +51,15 @@ docker compose up --build
 docker compose -f docker-compose.yml -f docker-compose.usbcam.yml up --build
 ```
 
-Then open `frontend/live-view.html`. See [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md#ai-engine-integration) for the AI integration.
+Then open **http://localhost:3000** (the web app). Its nginx forwards `/api` and `/hubs` to the API,
+so the browser sees a single origin. To run only the web app and the API (no camera / AI engine):
+`docker compose up --build frontend`.
+
+The API trusts `X-Forwarded-For` only from the networks in `ReverseProxy:TrustedNetworks`
+(compose sets Docker's `172.16.0.0/12`), so the per-IP login rate limit sees each real user.
+Outside Docker the setting is empty and the header is ignored.
+
+The old test pages in `frontend/` (`live-view.html`) still work. See [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md#ai-engine-integration) for the AI integration.
 
 ## Endpoints
 
