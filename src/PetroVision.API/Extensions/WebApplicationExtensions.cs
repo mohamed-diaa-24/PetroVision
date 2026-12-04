@@ -5,9 +5,11 @@ namespace PetroVision.API.Extensions;
 
 public static class WebApplicationExtensions
 {
-    // Order matters: errors are caught first, then CORS / rate limiting run before authentication.
+    // Order matters: the real client IP is restored first (rate limiting needs it), errors are caught next,
+    // then CORS / rate limiting run before authentication.
     public static async Task UseApiPipelineAsync(this WebApplication app)
     {
+        app.UseForwardedHeaders();
         app.UseMiddleware<ExceptionHandlingMiddleware>();
 
         if (app.Environment.IsDevelopment())
