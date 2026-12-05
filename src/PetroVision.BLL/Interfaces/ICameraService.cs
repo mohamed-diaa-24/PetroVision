@@ -9,6 +9,6 @@ public interface ICameraService
     Task<CameraDto> CreateAsync(CreateCameraDto dto);
     Task<CameraDto> UpdateAsync(int id, UpdateCameraDto dto);
     Task<CameraDto> UpdateModelsAsync(int id, List<CameraModelDto> models);
-    Task<CameraDto> SetMuteAsync(int id, bool isMuted);
+    Task<CameraDto> SetMuteAsync(int id, MuteCameraDto dto);
     Task DeleteAsync(int id);
 }

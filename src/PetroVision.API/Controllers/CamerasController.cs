@@ -116,7 +116,7 @@ public class CamerasController : ControllerBase
     [HttpPatch("{id:int}/mute")]
     [Authorize(Policy = Policies.ManageCameras)]
     public async Task<ActionResult<CameraDto>> SetMute(int id, MuteCameraDto dto)
-        => Ok(await _cameras.SetMuteAsync(id, dto.IsMuted));
+        => Ok(await _cameras.SetMuteAsync(id, dto));
 
     [HttpDelete("{id:int}")]
     [Authorize(Policy = Policies.ManageCameras)]

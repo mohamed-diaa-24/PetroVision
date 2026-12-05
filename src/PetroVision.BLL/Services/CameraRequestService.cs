@@ -222,7 +222,7 @@ public class CameraRequestService : ICameraRequestService
 
         await _events.TryNotifyAsync(_logger, "CamerasChanged", n => n.CamerasChangedAsync(
             changedCamera.DepartmentId, cameraAction, changedCamera.Id,
-            cameraAction == CameraChangeActions.Deleted ? null : changedCamera.ToDto()));   // redacted: goes to everyone
+            cameraAction == CameraChangeActions.Deleted ? null : changedCamera.ToDto(UtcNow)));   // redacted: goes to everyone
 
         return await GetByIdAsync(id);
     }

@@ -289,4 +289,54 @@ public sealed class DetectionServiceTests : IDisposable
         Assert.Equal(CameraHealth.Offline, saved.Health);
         Assert.Null(saved.LastFps);
     }
+
+    // ---------- muted cameras (MuteRules) ----------
+
+    private async Task MuteAsync(Camera camera, TimeSpan forHowLong)
+    {
+        await using var db = _database.CreateContext();
+        var row = await db.Cameras.SingleAsync(c => c.Id == camera.Id);
+        row.MutedUntil = _time.UtcNow() + forHowLong;
+        row.MuteReason = "Maintenance";
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_muted_camera_creates_no_ppe_alert_but_stays_online()
+    {
+        var camera = await CameraWithAsync(TestData.Model(DetectionType.PPE));
+        await MuteAsync(camera, TimeSpan.FromHours(1));
+
+        var result = await DetectAsync(Detection(camera, DetectionType.PPE));
+
+        Assert.Equal(DetectionOutcome.IgnoredMuted, result.Outcome);
+        await using var db = _database.CreateContext();
+        Assert.Empty(db.Alerts.Where(a => a.CameraId == camera.Id));
+        Assert.Equal(CameraHealth.Online, (await db.Cameras.SingleAsync(c => c.Id == camera.Id)).Health);
+    }
+
+    [Theory]
+    [InlineData(DetectionType.Fall, DetectionOutcome.IncidentCreated)]
+    [InlineData(DetectionType.Fire, DetectionOutcome.IncidentCreated)]
+    [InlineData(DetectionType.Smoke, DetectionOutcome.AlertCreated)]
+    public async Task Life_safety_detections_are_never_muted(DetectionType type, DetectionOutcome expected)
+    {
+        var camera = await CameraWithAsync(TestData.Model(DetectionType.PPE), TestData.Model(type));
+        await MuteAsync(camera, TimeSpan.FromHours(1));
+
+        var result = await DetectAsync(Detection(camera, type));
+
+        Assert.Equal(expected, result.Outcome);
+    }
+
+    [Fact]
+    public async Task Ppe_alerts_come_back_the_moment_the_mute_ends()
+    {
+        var camera = await CameraWithAsync(TestData.Model(DetectionType.PPE));
+        await MuteAsync(camera, TimeSpan.FromMinutes(15));
+
+        _time.Advance(TimeSpan.FromMinutes(15));   // no need to wait for the watchdog
+
+        Assert.Equal(DetectionOutcome.AlertCreated, (await DetectAsync(Detection(camera, DetectionType.PPE))).Outcome);
+    }
 }

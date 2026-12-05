@@ -241,9 +241,6 @@ namespace PetroVision.DAL.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsMuted")
-                        .HasColumnType("bit");
-
                     b.Property<double?>("LastFps")
                         .HasColumnType("float");
 
@@ -258,6 +255,13 @@ namespace PetroVision.DAL.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("MuteReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("MutedUntil")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Name")
                         .IsRequired()

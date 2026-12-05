@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Mapping;
 using PetroVision.DAL.Context;
+using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.Services;
@@ -13,14 +16,16 @@ public class CameraHealthService : ICameraHealthService
 {
     private readonly PetroVisionDbContext _db;
     private readonly IEventNotifier _events;
+    private readonly IAuditLogger _audit;
     private readonly ILogger<CameraHealthService> _logger;
     private readonly TimeProvider _time;
 
-    public CameraHealthService(PetroVisionDbContext db, IEventNotifier events, ILogger<CameraHealthService> logger,
-        TimeProvider time)
+    public CameraHealthService(PetroVisionDbContext db, IEventNotifier events, IAuditLogger audit,
+        ILogger<CameraHealthService> logger, TimeProvider time)
     {
         _db = db;
         _events = events;
+        _audit = audit;
         _logger = logger;
         _time = time;
     }
@@ -53,5 +58,34 @@ public class CameraHealthService : ICameraHealthService
         }
 
         return silent.Count;
+    }
+
+    public async Task<int> EndExpiredMutesAsync(CancellationToken ct = default)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+
+        var expired = await _db.Cameras
+            .Include(c => c.ModelConfigs)
+            .Where(c => !c.IsDeleted && c.MutedUntil != null && c.MutedUntil <= now)
+            .ToListAsync(ct);
+
+        if (expired.Count == 0) return 0;
+
+        foreach (var camera in expired)
+        {
+            camera.MutedUntil = null;
+            camera.MuteReason = null;
+            // No signed-in user: the log shows it as done by the system.
+            _audit.Add(AuditAction.CameraUnmuted, nameof(Camera), camera.Id, camera.Name,
+                "Mute ended: time limit reached, PPE alerts resumed", departmentId: camera.DepartmentId);
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        foreach (var camera in expired)
+            await _events.TryNotifyAsync(_logger, "CamerasChanged",
+                n => n.CamerasChangedAsync(camera.DepartmentId, CameraChangeActions.Updated, camera.Id, camera.ToDto(now)));
+
+        return expired.Count;
     }
 }

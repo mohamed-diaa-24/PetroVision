@@ -110,6 +110,12 @@ which accounts exist; the user can ask for a new code after a minute.
 Notes:
 - Every token carries a security stamp; changing permissions, status or password signs the user out.
 - Cameras are soft-deleted so alert / incident history is never lost.
+- **Muting a camera** (`PATCH /api/Cameras/{id}/mute` with `durationMinutes` 15-720 and a `reason`) pauses its
+  **PPE alerts only**, until a set time. Fire, smoke and falls are life-safety events and are never paused.
+  The mute ends by itself (the watchdog logs it as done by the system); who muted, why and until when is in the
+  activity log. A camera with no PPE model cannot be muted. Rules: `PetroVision.BLL/Rules/MuteRules.cs`.
+- **Camera passwords:** the stream address is returned in full only to managers and agents with `ManageCameras`;
+  everyone else (and every SignalR event) gets it with the password masked (`rtsp://admin:***@10.0.0.9/...`).
 - A camera is Online only while the AI engine reports it (heartbeat every 10 s). `CameraWatchdogService` marks
   it Offline after `CameraHealth:OfflineAfterSeconds` (45 s) of silence and pushes `CameraStatusChanged`, so a
   crashed engine or a lost network shows on the dashboard. With no AI engine running, the demo cameras go
