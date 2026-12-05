@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Rules;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -14,11 +15,13 @@ public class DashboardService : IDashboardService
 
     private readonly PetroVisionDbContext _db;
     private readonly ICurrentUser _user;
+    private readonly TimeProvider _time;
 
-    public DashboardService(PetroVisionDbContext db, ICurrentUser user)
+    public DashboardService(PetroVisionDbContext db, ICurrentUser user, TimeProvider time)
     {
         _db = db;
         _user = user;
+        _time = time;
     }
 
     // ---------- Manager / Agent ----------
@@ -31,6 +34,7 @@ public class DashboardService : IDashboardService
             .FirstOrDefaultAsync(d => d.Id == departmentId)
             ?? throw new NotFoundException("Department not found.");
 
+        var now = _time.GetUtcNow().UtcDateTime;
         var cameras = await _db.Cameras
             .AsNoTracking()
             .Include(c => c.ModelConfigs)
@@ -96,7 +100,9 @@ public class DashboardService : IDashboardService
                 Name = c.Name,
                 Location = c.Location,
                 Health = c.Health,
-                IsMuted = c.IsMuted,
+                IsMuted = c.IsMuted(now),
+                MutedUntil = c.IsMuted(now) ? c.MutedUntil : null,
+                MuteReason = c.IsMuted(now) ? c.MuteReason : null,
                 LastSeenAt = c.LastSeenAt,
                 Models = c.ModelConfigs.Where(m => m.IsEnabled).Select(m => m.Type).OrderBy(t => t).ToList()
             }).ToList(),

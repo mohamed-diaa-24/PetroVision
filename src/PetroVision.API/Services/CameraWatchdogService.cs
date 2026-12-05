@@ -3,7 +3,8 @@ using PetroVision.BLL.Interfaces;
 
 namespace PetroVision.API.Services;
 
-// Runs CameraHealthService every few seconds (see there for why).
+// Runs CameraHealthService every few seconds: cameras the AI engine stopped reporting go Offline,
+// and mutes whose time is up end (see there for why).
 public class CameraWatchdogService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopes;
@@ -22,19 +23,19 @@ public class CameraWatchdogService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_options.OfflineAfterSeconds <= 0) return;
-
-        var offlineAfter = TimeSpan.FromSeconds(_options.OfflineAfterSeconds);
+        // Offline detection can be turned off (OfflineAfterSeconds = 0); ending mutes on time cannot.
+        var offlineAfter = _options.OfflineAfterSeconds > 0 ? TimeSpan.FromSeconds(_options.OfflineAfterSeconds) : (TimeSpan?)null;
         // Checking 3 times per window keeps the delay before "Offline" shows at most a third over the limit.
-        var interval = TimeSpan.FromSeconds(Math.Max(5, _options.OfflineAfterSeconds / 3));
+        var interval = TimeSpan.FromSeconds(Math.Clamp(_options.OfflineAfterSeconds / 3, 5, 15));
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await using var scope = _scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<ICameraHealthService>()
-                    .MarkSilentCamerasOfflineAsync(offlineAfter, stoppingToken);
+                var health = scope.ServiceProvider.GetRequiredService<ICameraHealthService>();
+                if (offlineAfter is { } limit) await health.MarkSilentCamerasOfflineAsync(limit, stoppingToken);
+                await health.EndExpiredMutesAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

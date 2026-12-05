@@ -11,6 +11,7 @@ public class CameraConfiguration : IEntityTypeConfiguration<Camera>
         b.Property(x => x.Name).IsRequired().HasMaxLength(50);
         b.Property(x => x.Location).IsRequired().HasMaxLength(100);
         b.Property(x => x.StreamUrl).HasMaxLength(500);
+        b.Property(x => x.MuteReason).HasMaxLength(200);
         b.Property(x => x.LiveStreamUrl).HasMaxLength(500);
 
         // Names are unique inside a department; removed cameras free their name.

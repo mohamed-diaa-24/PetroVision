@@ -4,6 +4,8 @@ using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Mapping;
+using PetroVision.BLL.Rules;
+using PetroVision.BLL.Security;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -49,7 +51,7 @@ public class CameraService : ICameraService
             .OrderBy(c => c.Name)
             .ToListAsync();
 
-        return cameras.Select(c => c.ToDto()).ToList();
+        return cameras.Select(c => c.ToDto(UtcNow, _user.CanManageCameras())).ToList();
     }
 
     public async Task<CameraDto> GetByIdAsync(int id)
@@ -60,7 +62,7 @@ public class CameraService : ICameraService
             .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException("Camera not found.");
 
-        return camera.ToDto();
+        return camera.ToDto(UtcNow, _user.CanManageCameras());
     }
 
     public async Task<CameraDto> CreateAsync(CreateCameraDto dto)
@@ -120,7 +122,7 @@ public class CameraService : ICameraService
         if (camera.StreamUrl != streamUrl) changes.Add("Stream source changed");
         if (camera.LiveStreamUrl != liveStreamUrl) changes.Add(liveStreamUrl is null ? "Live view removed" : "Live view source changed");
 
-        if (changes.Count == 0) return camera.ToDto();
+        if (changes.Count == 0) return camera.ToDto(UtcNow, _user.CanManageCameras());
 
         camera.Name = name;
         camera.Location = location;
@@ -172,15 +174,43 @@ public class CameraService : ICameraService
         return await ChangedAsync(camera, CameraChangeActions.Updated);
     }
 
-    public async Task<CameraDto> SetMuteAsync(int id, bool isMuted)
+    // See MuteRules: pauses PPE alerts only, for a limited time, with a reason. Fire, smoke and falls keep alerting.
+    public async Task<CameraDto> SetMuteAsync(int id, MuteCameraDto dto)
     {
         var camera = await Scoped()
             .Include(c => c.ModelConfigs)
             .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException("Camera not found.");
 
-        camera.IsMuted = isMuted;
-        _audit.Add(isMuted ? AuditAction.CameraMuted : AuditAction.CameraUnmuted, nameof(Camera), camera.Id, camera.Name);
+        var now = UtcNow;
+
+        if (!dto.IsMuted)
+        {
+            if (!camera.IsMuted(now)) return camera.ToDto(now, _user.CanManageCameras());   // already unmuted
+
+            camera.MutedUntil = null;
+            camera.MuteReason = null;
+            _audit.Add(AuditAction.CameraUnmuted, nameof(Camera), camera.Id, camera.Name, "PPE alerts resumed");
+            await _db.SaveChangesAsync();
+            return await ChangedAsync(camera, CameraChangeActions.Updated);
+        }
+
+        // The DTO validation already checked these; repeated so the rule holds for every caller.
+        var minutes = dto.DurationMinutes ?? 0;
+        var reason = dto.Reason?.Trim() ?? string.Empty;
+        if (minutes is < MuteRules.MinMinutes or > MuteRules.MaxMinutes)
+            throw new BadRequestException($"A camera can be muted for {MuteRules.MinMinutes} minutes to {MuteRules.MaxMinutes / 60} hours.");
+        if (reason.Length is < MuteRules.ReasonMinLength or > MuteRules.ReasonMaxLength)
+            throw new BadRequestException("A reason is required to mute a camera.");
+
+        if (!camera.ModelConfigs.Any(m => m.IsEnabled && MuteRules.PausableTypes.Contains(m.Type)))
+            throw new BadRequestException(
+                "Nothing to mute: PPE detection is off on this camera. Fire, smoke and fall detection cannot be muted.");
+
+        camera.MutedUntil = now.AddMinutes(minutes);
+        camera.MuteReason = reason;
+        _audit.Add(AuditAction.CameraMuted, nameof(Camera), camera.Id, camera.Name,
+            $"PPE alerts paused for {minutes} min, until {camera.MutedUntil:yyyy-MM-dd HH:mm} UTC. Reason: {reason}");
         await _db.SaveChangesAsync();
 
         return await ChangedAsync(camera, CameraChangeActions.Updated);
@@ -214,13 +244,14 @@ public class CameraService : ICameraService
         return trimmed;
     }
 
-    // Maps the saved camera once, pushes CamerasChanged with that DTO and returns it.
+    // Pushes CamerasChanged and returns the camera to the caller. The event goes to the whole department,
+    // so it carries the redacted camera; the caller (allowed to manage cameras) gets the full one.
     private async Task<CameraDto> ChangedAsync(Camera camera, string action)
     {
-        var dto = camera.ToDto();
+        var shared = camera.ToDto(UtcNow);
         await _events.TryNotifyAsync(_logger, "CamerasChanged",
-            n => n.CamerasChangedAsync(camera.DepartmentId, action, camera.Id, dto));
-        return dto;
+            n => n.CamerasChangedAsync(camera.DepartmentId, action, camera.Id, shared));
+        return camera.ToDto(UtcNow, _user.CanManageCameras());
     }
 
     private static CameraModelConfig ToConfig(CameraModelDto m) => new()

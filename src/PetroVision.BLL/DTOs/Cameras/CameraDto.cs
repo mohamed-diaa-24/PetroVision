@@ -9,7 +9,9 @@ public class CameraDto
     public string Location { get; set; } = string.Empty;
     public string StreamUrl { get; set; } = string.Empty;
     public CameraHealth Health { get; set; }
-    public bool IsMuted { get; set; }
+    public bool IsMuted { get; set; }          // PPE alerts paused right now (fire, smoke, falls never are)
+    public DateTime? MutedUntil { get; set; }
+    public string? MuteReason { get; set; }
     public DateTime? LastSeenAt { get; set; }
     public string? LiveStreamUrl { get; set; }
     public bool HasLiveStream { get; set; }     // the frontend shows GET /api/Cameras/{id}/live when true

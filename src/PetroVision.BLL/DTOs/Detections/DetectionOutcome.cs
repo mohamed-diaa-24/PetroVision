@@ -6,5 +6,6 @@ public enum DetectionOutcome
     IncidentCreated,
     IgnoredModelDisabled,
     IgnoredLowConfidence,
-    IgnoredDuplicate
+    IgnoredDuplicate,
+    IgnoredMuted          // PPE while the camera is muted
 }

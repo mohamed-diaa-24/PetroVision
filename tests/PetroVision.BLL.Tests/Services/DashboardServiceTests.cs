@@ -19,7 +19,7 @@ public sealed class DashboardServiceTests : IDisposable
     private async Task<DashboardDto> DashboardForAsync(User user)
     {
         await using var db = _database.CreateContext();
-        return await new DashboardService(db, FakeCurrentUser.For(user)).GetOperationsAsync();
+        return await new DashboardService(db, FakeCurrentUser.For(user), _time).GetOperationsAsync();
     }
 
     private async Task<(Department Department, User Manager, User Agent)> DepartmentAsync()
@@ -253,5 +253,31 @@ public sealed class DashboardServiceTests : IDisposable
         var homeless = await TestData.AddUserAsync(db, UserRole.Agent, department: null);
 
         await Assert.ThrowsAsync<ForbiddenException>(() => DashboardForAsync(homeless));
+    }
+
+    [Fact]
+    public async Task A_muted_camera_shows_until_when_and_why_and_stops_once_the_time_is_up()
+    {
+        var (department, manager, _) = await DepartmentAsync();
+        var camera = await CameraAsync(department, CameraHealth.Online, TestData.Model(DetectionType.PPE));
+        await using (var db = _database.CreateContext())
+        {
+            var row = await db.Cameras.FindAsync(camera.Id);
+            row!.MutedUntil = _time.UtcNow().AddMinutes(30);
+            row.MuteReason = "Crane lift at gate A";
+            await db.SaveChangesAsync();
+        }
+
+        var muted = Assert.Single((await DashboardForAsync(manager)).Cameras);
+        Assert.True(muted.IsMuted);
+        Assert.Equal(_time.UtcNow().AddMinutes(30), muted.MutedUntil);
+        Assert.Equal("Crane lift at gate A", muted.MuteReason);
+
+        _time.Advance(TimeSpan.FromMinutes(31));   // even before the watchdog clears it
+
+        var after = Assert.Single((await DashboardForAsync(manager)).Cameras);
+        Assert.False(after.IsMuted);
+        Assert.Null(after.MutedUntil);
+        Assert.Null(after.MuteReason);
     }
 }

@@ -9,7 +9,10 @@ public class Camera
     public string Location { get; set; } = string.Empty;
     public string StreamUrl { get; set; } = string.Empty;
     public CameraHealth Health { get; set; } = CameraHealth.Offline;
-    public bool IsMuted { get; set; }
+    // Mute pauses PPE alerts only, always for a limited time (see PetroVision.BLL/Rules/MuteRules.cs).
+    // Fire, smoke and falls are never paused. Null = not muted.
+    public DateTime? MutedUntil { get; set; }
+    public string? MuteReason { get; set; }
 
     // URL of the AI engine's annotated live stream for this camera (MJPEG, e.g.
     // http://ai-ppe:8000/api/v1/stream/video). Internal address: browsers reach it only through

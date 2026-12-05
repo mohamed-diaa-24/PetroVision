@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using PetroVision.BLL.Services;
+using PetroVision.DAL.Context;
 using PetroVision.BLL.Tests.Fakes;
 using PetroVision.BLL.Tests.Infrastructure;
 using PetroVision.DAL.Entities;
@@ -19,11 +20,19 @@ public sealed class CameraHealthServiceTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
+    private CameraHealthService Service(PetroVisionDbContext db)
+        => new(db, _events, new AuditLogger(db, FakeCurrentUser.Anonymous, _time), NullLogger<CameraHealthService>.Instance, _time);
+
     private async Task<int> CheckAsync()
     {
         await using var db = _database.CreateContext();
-        return await new CameraHealthService(db, _events, NullLogger<CameraHealthService>.Instance, _time)
-            .MarkSilentCamerasOfflineAsync(OfflineAfter);
+        return await Service(db).MarkSilentCamerasOfflineAsync(OfflineAfter);
+    }
+
+    private async Task<int> EndMutesAsync()
+    {
+        await using var db = _database.CreateContext();
+        return await Service(db).EndExpiredMutesAsync();
     }
 
     private async Task<Camera> CameraAsync(CameraHealth health, DateTime? lastSeenAt, bool deleted = false)
@@ -86,5 +95,45 @@ public sealed class CameraHealthServiceTests : IDisposable
 
         Assert.Equal(1, await CheckAsync());
         Assert.Equal(CameraHealth.Offline, (await ReloadAsync(camera)).Health);
+    }
+
+    // ---------- mutes ----------
+
+    private async Task<Camera> MutedCameraAsync(DateTime until)
+    {
+        var camera = await CameraAsync(CameraHealth.Online, _time.UtcNow());
+        await using var db = _database.CreateContext();
+        var row = await db.Cameras.SingleAsync(c => c.Id == camera.Id);
+        row.MutedUntil = until;
+        row.MuteReason = "Scaffolding at gate A";
+        await db.SaveChangesAsync();
+        return row;
+    }
+
+    [Fact]
+    public async Task A_mute_whose_time_is_up_ends_is_logged_and_dashboards_are_told()
+    {
+        var camera = await MutedCameraAsync(_time.UtcNow().AddMinutes(-1));
+
+        Assert.Equal(1, await EndMutesAsync());
+
+        var reloaded = await ReloadAsync(camera);
+        Assert.Null(reloaded.MutedUntil);
+        Assert.Null(reloaded.MuteReason);
+        Assert.Contains("CamerasChangedAsync", _events.Events);
+
+        await using var db = _database.CreateContext();
+        var log = await db.AuditLogs.SingleAsync(a => a.EntityId == camera.Id && a.Action == AuditAction.CameraUnmuted);
+        Assert.Null(log.UserId);                              // done by the system, not a person
+        Assert.Equal(camera.DepartmentId, log.DepartmentId);  // shows in that department's activity
+    }
+
+    [Fact]
+    public async Task A_running_mute_is_left_alone()
+    {
+        var camera = await MutedCameraAsync(_time.UtcNow().AddMinutes(30));
+
+        Assert.Equal(0, await EndMutesAsync());
+        Assert.NotNull((await ReloadAsync(camera)).MutedUntil);
     }
 }

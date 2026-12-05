@@ -4,6 +4,7 @@ using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Mapping;
+using PetroVision.BLL.Rules;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -76,6 +77,10 @@ public class DetectionService : IDetectionService
         // 2) Confidence threshold
         if (dto.Confidence < config.ConfidenceThreshold)
             return (await IgnoreAsync(DetectionOutcome.IgnoredLowConfidence), null, null);
+
+        // 2b) Muted camera: PPE alerts are paused. Fire, smoke and falls are never paused (MuteRules).
+        if (camera.Pauses(dto.Type, now))
+            return (await IgnoreAsync(DetectionOutcome.IgnoredMuted), null, null);
 
         // 3) PPE / Smoke -> Alert (smoke is an early fire warning: always High, a person decides whether to escalate)
         if (dto.Type is DetectionType.PPE or DetectionType.Smoke)
@@ -159,7 +164,8 @@ public class DetectionService : IDetectionService
             CameraId = camera.Id,
             Name = camera.Name,
             StreamUrl = camera.StreamUrl,
-            IsMuted = camera.IsMuted,
+            IsMuted = camera.IsMuted(UtcNow),
+            MutedUntil = camera.IsMuted(UtcNow) ? camera.MutedUntil : null,
             Models = camera.ModelConfigs
                 .OrderBy(m => m.Type)
                 .Select(m => new AiModelConfigDto
