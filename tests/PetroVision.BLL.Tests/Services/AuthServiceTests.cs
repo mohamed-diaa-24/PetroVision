@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PetroVision.BLL.DTOs;
@@ -25,7 +26,7 @@ public sealed class AuthServiceTests : IDisposable
         await using var db = _database.CreateContext();
         var tokens = new TokenService(Options.Create(new JwtSettings { Key = new string('k', 48), ExpiryMinutes = 60 }), _time);
         var audit = new AuditLogger(db, FakeCurrentUser.Anonymous, _time);
-        return await action(new AuthService(db, tokens, audit, _email, _time));
+        return await action(new AuthService(db, tokens, audit, _email, _time, NullLogger<AuthService>.Instance));
     }
 
     private async Task<User> UserAsync(UserStatus status = UserStatus.Active, UserRole role = UserRole.Agent)
@@ -216,5 +217,30 @@ public sealed class AuthServiceTests : IDisposable
 
         Assert.StartsWith("If the account exists", response.Message);
         Assert.Empty(_email.Sent);
+    }
+
+    [Fact]
+    public async Task Forgot_password_emails_the_code_as_text_and_html()
+    {
+        var user = await UserAsync();
+
+        await ForgotAsync(user);
+
+        var email = Assert.Single(_email.Sent);
+        Assert.Equal(user.Email, email.To);
+        Assert.Contains(_email.LastResetCode, email.HtmlBody);
+        Assert.Contains("15 minutes", email.TextBody);
+    }
+
+    [Fact]
+    public async Task Forgot_password_gives_the_usual_answer_when_the_email_cannot_be_sent()
+    {
+        var user = await UserAsync();
+        _email.Fail = true;
+
+        var response = await ForgotAsync(user);
+
+        // Same as for an unknown account: an SMTP failure must not reveal that the account exists.
+        Assert.StartsWith("If the account exists", response.Message);
     }
 }
