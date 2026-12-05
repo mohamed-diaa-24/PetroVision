@@ -92,7 +92,7 @@ which accounts exist; the user can ask for a new code after a minute.
 |---|---|---|
 | Auth | `POST login`, `POST signup`, `GET/PUT me`, `POST change-password`, `POST forgot-password`, `POST reset-password` | public / signed in |
 | Departments | `GET /api/Departments` | public |
-| Dashboard | `GET /api/Dashboard`, `GET /api/Dashboard/owner` | Staff / Owner |
+| Dashboard | `GET /api/Dashboard` (department: counters, latest events, camera health, setup state, manager's pending requests; no stream addresses), `GET /api/Dashboard/owner` | Staff / Owner |
 | Cameras | `GET`, `GET {id}`, `GET {id}/live` (AI live view), `POST`, `PUT {id}`, `PUT {id}/models`, `PATCH {id}/mute`, `DELETE {id}` (soft), `POST test-connection` | Staff, ManageCameras, EditModelSettings |
 | Camera requests | `POST`, `GET mine`, `GET {id}`, `GET ?status=`, `POST {id}/approve`, `POST {id}/reject` | Staff / Manager |
 | Alerts | `GET`, `GET {id}`, `POST {id}/acknowledge`, `POST {id}/dismiss`, `POST {id}/escalate` | Staff |
