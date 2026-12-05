@@ -42,6 +42,9 @@ services:
       # Requests from the frontend's nginx arrive from a Docker network address: trust its
       # X-Forwarded-For so the per-IP login rate limit sees the real user, not the proxy.
       ReverseProxy__TrustedNetworks__0: 172.16.0.0/12
+      # Real e-mails (password reset codes) through Gmail when both are set in .env; otherwise they go to the log.
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_APP_PASSWORD:-}
     ports:
       - "5187:8080"
     volumes:

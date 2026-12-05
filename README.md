@@ -61,6 +61,31 @@ Outside Docker the setting is empty and the header is ignored.
 
 The old test pages in `frontend/` (`live-view.html`) still work. See [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md#ai-engine-integration) for the AI integration.
 
+## E-mail
+
+Password reset codes are sent as a branded HTML e-mail (with a plain-text version) from `EmailTemplates`.
+
+| Setting | Where | Default |
+|---|---|---|
+| `Email:Username` | `.env` → `EMAIL_USERNAME` | empty (e-mails go to the log) |
+| `Email:Password` | `.env` → `EMAIL_APP_PASSWORD` | empty |
+| `Email:Host` / `Port` / `EnableSsl` | appsettings or env | `smtp.gmail.com` / `587` / `true` |
+| `Email:FromName` | appsettings or env | `PetroVision 360` |
+
+**Gmail:** turn on 2-Step Verification on the sending account, create an App Password at
+https://myaccount.google.com/apppasswords and put it in `.env` (never the real account password, never in git).
+A personal Gmail account sends up to about 500 e-mails a day, enough for the project; use SendGrid / Amazon SES
+(only the settings change) for production.
+
+Without credentials (local runs, tests) `LoggingEmailSender` writes the e-mail to the log:
+
+```bash
+docker compose logs api | grep -A3 "password reset code"
+```
+
+If sending fails, the API logs the error and still answers forgot-password normally, so an outage cannot reveal
+which accounts exist; the user can ask for a new code after a minute.
+
 ## Endpoints
 
 | Area | Endpoints | Who |
@@ -85,4 +110,4 @@ The old test pages in `frontend/` (`live-view.html`) still work. See [PetroVisio
 Notes:
 - Every token carries a security stamp; changing permissions, status or password signs the user out.
 - Cameras are soft-deleted so alert / incident history is never lost.
-- Forgot-password emails go to the log in development (`LoggingEmailSender`); plug in SMTP for production.
+- Password reset codes are e-mailed through SMTP (see [E-mail](#e-mail)); without credentials they go to the API log.
