@@ -45,6 +45,8 @@ services:
       # Real e-mails (password reset codes) through Gmail when both are set in .env; otherwise they go to the log.
       Email__Username: ${EMAIL_USERNAME:-}
       Email__Password: ${EMAIL_APP_PASSWORD:-}
+      # A camera the AI engine stops reporting is shown Offline after this many seconds (0 = never).
+      CameraHealth__OfflineAfterSeconds: ${CAMERA_OFFLINE_AFTER_SECONDS:-45}
     ports:
       - "5187:8080"
     volumes:

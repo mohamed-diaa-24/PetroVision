@@ -110,4 +110,8 @@ which accounts exist; the user can ask for a new code after a minute.
 Notes:
 - Every token carries a security stamp; changing permissions, status or password signs the user out.
 - Cameras are soft-deleted so alert / incident history is never lost.
+- A camera is Online only while the AI engine reports it (heartbeat every 10 s). `CameraWatchdogService` marks
+  it Offline after `CameraHealth:OfflineAfterSeconds` (45 s) of silence and pushes `CameraStatusChanged`, so a
+  crashed engine or a lost network shows on the dashboard. With no AI engine running, the demo cameras go
+  Offline after 45 s; that is the correct state.
 - Password reset codes are e-mailed through SMTP (see [E-mail](#e-mail)); without credentials they go to the API log.

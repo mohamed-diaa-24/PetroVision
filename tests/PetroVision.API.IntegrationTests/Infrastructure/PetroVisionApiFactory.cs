@@ -29,6 +29,8 @@ public sealed class PetroVisionApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("Detection:ApiKey", ApiKey);
         builder.UseSetting("Evidence:Path", EvidencePath);
+        // The seeded cameras get no heartbeats in tests: keep their health as seeded.
+        builder.UseSetting("CameraHealth:OfflineAfterSeconds", "0");
 
         builder.ConfigureTestServices(services =>
         {

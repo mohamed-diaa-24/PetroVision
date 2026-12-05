@@ -12,6 +12,7 @@ builder.Services
     .AddApiServices()
     .AddEmail(builder.Configuration)
     .AddEvidenceStorage(builder.Configuration)
+    .AddCameraWatchdog(builder.Configuration)
     .AddLiveStreamRelay()
     .AddRealtime()
     .AddAppRateLimits()
