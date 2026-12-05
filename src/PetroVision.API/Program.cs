@@ -10,6 +10,7 @@ builder.Services
     .AddSwaggerDocumentation()
     .AddBusinessLayer(builder.Configuration)
     .AddApiServices()
+    .AddEmail(builder.Configuration)
     .AddEvidenceStorage(builder.Configuration)
     .AddLiveStreamRelay()
     .AddRealtime()

@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Inline logo for HTML e-mails (SmtpEmailSender) -->
+    <EmbeddedResource Include="Assets\email-logo.png" LogicalName="PetroVision.API.Assets.email-logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PetroVision.BLL\PetroVision.BLL.csproj" />
   </ItemGroup>
 
