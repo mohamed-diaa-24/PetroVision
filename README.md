@@ -41,11 +41,17 @@ No SQL Server, Docker or AI engine needed: both projects use SQLite in memory.
 With the AI repo (`..\PetroVision-AI-engine`) and the frontend repo (`..\PetroVision-frontEnd`) cloned next to this one:
 
 ```bash
-copy .env.example .env        # fill in the passwords, API key and camera RTSP URL
+copy .env.example .env        # fill in the passwords and the API key
 docker compose up --build
 ```
 
-**USB webcam (Linux only):** set `RTSP_CAMERA_URL=/dev/video0` in `.env` and add the override file:
+**Cameras are added in the web app, not in `.env`.** The AI engine asks the API for every camera
+(`GET /api/Detections/cameras`, every 15 s) and watches each one with the models turned on for it. Add, edit,
+pause or remove a camera in **Configuration** and the engine follows; each camera shows Online once the engine
+reads its stream. One engine watches the whole site; how many cameras it keeps up with depends on the machine.
+
+**USB webcam (Linux only):** set `LOCAL_CAMERA_ID` (the camera's id in the web app) and
+`LOCAL_CAMERA_SOURCE=/dev/video0` in `.env`, and add the override file:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.usbcam.yml up --build

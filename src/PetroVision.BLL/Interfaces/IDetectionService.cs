@@ -7,4 +7,5 @@ public interface IDetectionService
     Task<DetectionResultDto> ProcessAsync(DetectionDto dto);
     Task HeartbeatAsync(HeartbeatDto dto);
     Task<AiCameraConfigDto> GetCameraConfigAsync(int cameraId);
+    Task<List<AiCameraConfigDto>> GetAllCameraConfigsAsync();
 }

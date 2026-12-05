@@ -1,6 +1,6 @@
 namespace PetroVision.BLL.DTOs;
 
-// What the AI engine needs to know about its camera (GET /api/Detections/config/{cameraId}).
+// What the AI engine needs to know about a camera (GET /api/Detections/cameras, or config/{cameraId}).
 public class AiCameraConfigDto
 {
     public int CameraId { get; set; }

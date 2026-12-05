@@ -73,7 +73,14 @@ public class DetectionsController : ControllerBase
         return Ok(result);
     }
 
-    // Polled by the AI engine (about every 30 s): enabled models and thresholds for its camera.
+    // Polled by the AI engine (about every 15 s): the cameras to watch, with their stream address (full,
+    // password included: the engine opens it), enabled models and thresholds. A camera added, edited or
+    // removed in the dashboard is picked up from here.
+    [HttpGet("cameras")]
+    public async Task<ActionResult<List<AiCameraConfigDto>>> GetCameras()
+        => Ok(await _detections.GetAllCameraConfigsAsync());
+
+    // One camera (engines that watch a single camera).
     [HttpGet("config/{cameraId:int}")]
     public async Task<ActionResult<AiCameraConfigDto>> GetConfig(int cameraId)
         => Ok(await _detections.GetCameraConfigAsync(cameraId));

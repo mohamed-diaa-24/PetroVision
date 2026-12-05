@@ -1,6 +1,7 @@
 # Linux only: give the AI engine a USB webcam plugged into this machine.
 #
-#   .env:  RTSP_CAMERA_URL=/dev/video0
+#   .env:  LOCAL_CAMERA_ID=<the camera's id in the dashboard>
+#          LOCAL_CAMERA_SOURCE=/dev/video0
 #   docker compose -f docker-compose.yml -f docker-compose.usbcam.yml up --build
 #
 # Find the device with:  v4l2-ctl --list-devices   (sudo apt install v4l-utils)

@@ -66,10 +66,15 @@ services:
     #     reservations:
     #       devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
     environment:
-      RTSP_CAMERA_URL: ${RTSP_CAMERA_URL:?set RTSP_CAMERA_URL in .env}
+      # The engine asks the API which cameras to watch (GET /api/Detections/cameras): add a camera in the
+      # dashboard and it is picked up within BACKEND_CAMERAS_SEC. Nothing per camera is set here.
       BACKEND_URL: http://api:8080
       BACKEND_API_KEY: ${DETECTION_API_KEY}
-      CAMERA_ID: ${CAMERA_ID:-2}
+      BACKEND_CAMERAS_SEC: ${CAMERAS_REFRESH_SECONDS:-15}
+      # Optional: a camera the engine opens itself instead of its dashboard address (e.g. a USB webcam,
+      # see docker-compose.usbcam.yml). Both empty = every camera uses its dashboard address.
+      CAMERA_ID: ${LOCAL_CAMERA_ID:-}
+      RTSP_CAMERA_URL: ${LOCAL_CAMERA_SOURCE:-}
       FIRE_SMOKE_WEIGHTS: /weights/fire_smoke.pt
     volumes:
       # weights are not in the image (see the AI repo's .dockerignore)

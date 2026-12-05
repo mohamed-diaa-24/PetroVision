@@ -159,25 +159,41 @@ public class DetectionService : IDetectionService
             .FirstOrDefaultAsync(c => c.Id == cameraId && !c.IsDeleted)
             ?? throw new NotFoundException("Camera not found.");
 
-        return new AiCameraConfigDto
-        {
-            CameraId = camera.Id,
-            Name = camera.Name,
-            StreamUrl = camera.StreamUrl,
-            IsMuted = camera.IsMuted(UtcNow),
-            MutedUntil = camera.IsMuted(UtcNow) ? camera.MutedUntil : null,
-            Models = camera.ModelConfigs
-                .OrderBy(m => m.Type)
-                .Select(m => new AiModelConfigDto
-                {
-                    Type = m.Type,
-                    IsEnabled = m.IsEnabled,
-                    ConfidenceThreshold = m.ConfidenceThreshold,
-                    CooldownMinutes = m.CooldownMinutes
-                })
-                .ToList()
-        };
+        return ToAiConfig(camera, UtcNow);
     }
+
+    // Every camera of every department: the AI engine watches all of them, so adding a camera in the
+    // dashboard is all it takes (no per-camera setting on the engine's side).
+    public async Task<List<AiCameraConfigDto>> GetAllCameraConfigsAsync()
+    {
+        var cameras = await _db.Cameras.AsNoTracking()
+            .Include(c => c.ModelConfigs)
+            .Where(c => !c.IsDeleted)
+            .OrderBy(c => c.Id)
+            .ToListAsync();
+
+        var now = UtcNow;
+        return cameras.Select(c => ToAiConfig(c, now)).ToList();
+    }
+
+    private static AiCameraConfigDto ToAiConfig(Camera camera, DateTime now) => new()
+    {
+        CameraId = camera.Id,
+        Name = camera.Name,
+        StreamUrl = camera.StreamUrl,
+        IsMuted = camera.IsMuted(now),
+        MutedUntil = camera.IsMuted(now) ? camera.MutedUntil : null,
+        Models = camera.ModelConfigs
+            .OrderBy(m => m.Type)
+            .Select(m => new AiModelConfigDto
+            {
+                Type = m.Type,
+                IsEnabled = m.IsEnabled,
+                ConfidenceThreshold = m.ConfidenceThreshold,
+                CooldownMinutes = m.CooldownMinutes
+            })
+            .ToList()
+    };
 
     private Task NotifyCameraStatusAsync(Camera camera)
         => _events.TryNotifyAsync(_logger, "CameraStatusChanged",

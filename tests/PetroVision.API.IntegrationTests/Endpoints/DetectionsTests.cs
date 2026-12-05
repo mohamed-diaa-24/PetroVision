@@ -145,6 +145,35 @@ public sealed class DetectionsTests : IClassFixture<PetroVisionApiFactory>
         Assert.Contains(config.Models, m => m.Type == "PPE" && m.IsEnabled);
     }
 
+    [Fact]
+    public async Task Ai_engine_lists_every_camera_it_should_watch()
+    {
+        var (manager, _) = await ManagerAndCameraAsync();
+        var added = await manager.PostAsJsonAsync("/api/Cameras", new { name = "Fleet cam", location = "Gate F", streamUrl = "rtsp://admin:secret@10.0.0.40/stream1" });
+        var addedId = (await added.ReadAsync<HttpClientExtensions.CameraItem>()).Id;
+        var removed = await manager.PostAsJsonAsync("/api/Cameras", new { name = "Fleet gone", location = "Gate G", streamUrl = "rtsp://10.0.0.41/stream1" });
+        var removedId = (await removed.ReadAsync<HttpClientExtensions.CameraItem>()).Id;
+        await manager.DeleteAsync($"/api/Cameras/{removedId}");
+
+        var cameras = await _factory.CreateClient().WithApiKey()
+            .GetFromJsonAsync<List<FleetCamera>>("/api/Detections/cameras", HttpClientExtensions.Json);
+
+        // A camera added in the dashboard is there at once, with the address the engine must open (password included).
+        Assert.Contains(cameras!, c => c.CameraId == addedId && c.StreamUrl == "rtsp://admin:secret@10.0.0.40/stream1");
+        Assert.DoesNotContain(cameras!, c => c.CameraId == removedId);
+        // Every department: one engine watches the whole site.
+        Assert.Contains(cameras!, c => c.Name == DemoUsers.Unit1PpeCamera && c.Models.Any(m => m.Type == "PPE" && m.IsEnabled));
+        Assert.Contains(cameras!, c => c.Name == "U2-Cam 1");
+    }
+
+    [Fact]
+    public async Task The_camera_list_needs_the_api_key()
+    {
+        var response = await _factory.CreateClient().GetAsync("/api/Detections/cameras");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     private int CountEvidenceFiles()
         => Directory.Exists(_factory.EvidencePath)
             ? Directory.EnumerateFiles(_factory.EvidencePath, "*", SearchOption.AllDirectories).Count()
@@ -155,6 +184,8 @@ public sealed class DetectionsTests : IClassFixture<PetroVisionApiFactory>
     private sealed record AlertItem(int Id, string Status, string Reason, string? EvidenceUrl);
 
     private sealed record CameraConfig(int CameraId, List<ModelConfig> Models);
+
+    private sealed record FleetCamera(int CameraId, string Name, string StreamUrl, List<ModelConfig> Models);
 
     private sealed record ModelConfig(string Type, bool IsEnabled, double ConfidenceThreshold);
 }
