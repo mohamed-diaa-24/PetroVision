@@ -1,3 +1,4 @@
+using PetroVision.DAL.Enums;
 using System.Security.Claims;
 using PetroVision.BLL.Interfaces;
 
@@ -16,4 +17,6 @@ public class CurrentUser : ICurrentUser
     public string Role => Principal.FindFirst("role")?.Value ?? string.Empty;
 
     public int? DepartmentId => int.TryParse(Principal.FindFirst("department")?.Value, out var id) ? id : null;
+
+    public bool HasPermission(PermissionType permission) => Principal.HasClaim("permission", permission.ToString());
 }

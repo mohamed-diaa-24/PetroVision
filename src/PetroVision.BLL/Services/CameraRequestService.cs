@@ -4,6 +4,7 @@ using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Mapping;
+using PetroVision.BLL.Security;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -221,7 +222,7 @@ public class CameraRequestService : ICameraRequestService
 
         await _events.TryNotifyAsync(_logger, "CamerasChanged", n => n.CamerasChangedAsync(
             changedCamera.DepartmentId, cameraAction, changedCamera.Id,
-            cameraAction == CameraChangeActions.Deleted ? null : changedCamera.ToDto()));
+            cameraAction == CameraChangeActions.Deleted ? null : changedCamera.ToDto()));   // redacted: goes to everyone
 
         return await GetByIdAsync(id);
     }
@@ -282,15 +283,19 @@ public class CameraRequestService : ICameraRequestService
                 .Where(t => t.HasValue).Select(t => t!.Value)
                 .ToList();
 
-    private static CameraValuesDto Values(Camera c) => new()
+    private CameraValuesDto Values(Camera c) => new()
     {
         Name = c.Name,
         Location = c.Location,
-        StreamUrl = c.StreamUrl,
+        StreamUrl = StreamUrlFor(c.StreamUrl),
         Models = c.ModelConfigs.Select(m => m.Type).OrderBy(t => t).ToList()
     };
 
-    private static CameraRequestDto ToDto(CameraRequest r)
+    // A request for an existing camera copies its address (Edit without a new one, Remove): an agent who
+    // cannot manage cameras must not read the camera's password through their own request.
+    private string StreamUrlFor(string url) => _user.CanManageCameras() ? url : StreamUrlRedactor.Redact(url);
+
+    private CameraRequestDto ToDto(CameraRequest r)
     {
         // "Before" only makes sense while the request is pending; after approval the camera
         // already holds the new values.
@@ -307,7 +312,7 @@ public class CameraRequestService : ICameraRequestService
             {
                 Name = r.Name,
                 Location = r.Location,
-                StreamUrl = r.StreamUrl,
+                StreamUrl = StreamUrlFor(r.StreamUrl),
                 Models = r.Models is null ? before?.Models ?? new() : ParseModels(r.Models)
             },
             Reason = r.Reason,

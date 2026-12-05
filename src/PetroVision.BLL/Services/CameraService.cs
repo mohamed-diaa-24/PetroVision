@@ -4,6 +4,7 @@ using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Mapping;
+using PetroVision.BLL.Security;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -49,7 +50,7 @@ public class CameraService : ICameraService
             .OrderBy(c => c.Name)
             .ToListAsync();
 
-        return cameras.Select(c => c.ToDto()).ToList();
+        return cameras.Select(c => c.ToDto(_user.CanManageCameras())).ToList();
     }
 
     public async Task<CameraDto> GetByIdAsync(int id)
@@ -60,7 +61,7 @@ public class CameraService : ICameraService
             .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException("Camera not found.");
 
-        return camera.ToDto();
+        return camera.ToDto(_user.CanManageCameras());
     }
 
     public async Task<CameraDto> CreateAsync(CreateCameraDto dto)
@@ -120,7 +121,7 @@ public class CameraService : ICameraService
         if (camera.StreamUrl != streamUrl) changes.Add("Stream source changed");
         if (camera.LiveStreamUrl != liveStreamUrl) changes.Add(liveStreamUrl is null ? "Live view removed" : "Live view source changed");
 
-        if (changes.Count == 0) return camera.ToDto();
+        if (changes.Count == 0) return camera.ToDto(_user.CanManageCameras());
 
         camera.Name = name;
         camera.Location = location;
@@ -214,13 +215,14 @@ public class CameraService : ICameraService
         return trimmed;
     }
 
-    // Maps the saved camera once, pushes CamerasChanged with that DTO and returns it.
+    // Pushes CamerasChanged and returns the camera to the caller. The event goes to the whole department,
+    // so it carries the redacted camera; the caller (allowed to manage cameras) gets the full one.
     private async Task<CameraDto> ChangedAsync(Camera camera, string action)
     {
-        var dto = camera.ToDto();
+        var shared = camera.ToDto();
         await _events.TryNotifyAsync(_logger, "CamerasChanged",
-            n => n.CamerasChangedAsync(camera.DepartmentId, action, camera.Id, dto));
-        return dto;
+            n => n.CamerasChangedAsync(camera.DepartmentId, action, camera.Id, shared));
+        return camera.ToDto(_user.CanManageCameras());
     }
 
     private static CameraModelConfig ToConfig(CameraModelDto m) => new()
