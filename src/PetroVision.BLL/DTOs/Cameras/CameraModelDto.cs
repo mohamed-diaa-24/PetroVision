@@ -5,6 +5,7 @@ namespace PetroVision.BLL.DTOs;
 
 public class CameraModelDto
 {
+    [EnumDataType(typeof(DetectionType))]
     public DetectionType Type { get; set; }
     public bool IsEnabled { get; set; } = true;
 

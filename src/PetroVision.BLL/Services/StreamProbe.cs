@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Rules;
 
 namespace PetroVision.BLL.Services;
 
@@ -12,24 +13,13 @@ public class StreamProbe : IStreamProbe
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    private static readonly Dictionary<string, int> DefaultPorts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["rtsp"] = 554,
-        ["rtsps"] = 322,
-        ["rtmp"] = 1935,
-        ["http"] = 80,
-        ["https"] = 443
-    };
-
     public async Task<ConnectionTestResultDto> TestAsync(string streamUrl, CancellationToken ct = default)
     {
-        if (!Uri.TryCreate(streamUrl.Trim(), UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host))
-            return Fail("Invalid stream URL. Example: rtsp://192.168.1.20:554/stream1");
+        // Same rule as saving a camera, so a URL that passes the test can always be saved.
+        if (StreamUrlRules.Problem(streamUrl) is { } problem) return Fail(problem);
 
-        if (!DefaultPorts.TryGetValue(uri.Scheme, out var defaultPort))
-            return Fail($"Unsupported scheme \"{uri.Scheme}\". Use rtsp, rtsps, rtmp, http or https.");
-
-        var port = uri.IsDefaultPort || uri.Port <= 0 ? defaultPort : uri.Port;
+        var uri = new Uri(streamUrl.Trim());
+        var port = StreamUrlRules.PortOf(uri);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(Timeout);

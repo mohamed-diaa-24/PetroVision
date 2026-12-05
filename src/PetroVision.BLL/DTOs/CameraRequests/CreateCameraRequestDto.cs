@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using PetroVision.BLL.Validation;
 using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.DTOs;
@@ -18,7 +19,8 @@ public class CreateCameraRequestDto
     [StringLength(100)]
     public string? Location { get; set; }
 
-    [StringLength(500)]
+    // Add: required. Edit: empty = keep the current one.
+    [StringLength(500), StreamUrl]
     public string? StreamUrl { get; set; }
 
     // Add: models to enable. Edit: null = keep current models.

@@ -64,7 +64,7 @@ public class CameraRequestService : ICameraRequestService
 
             request.Name = name;
             request.Location = location;
-            request.StreamUrl = Clean(dto.StreamUrl) ?? string.Empty;
+            request.StreamUrl = Clean(dto.StreamUrl) ?? throw new BadRequestException("Stream URL is required.");
             request.Models = FormatModels(dto.Models ?? new());
         }
         else
