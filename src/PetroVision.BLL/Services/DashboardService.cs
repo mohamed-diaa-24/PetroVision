@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
-using PetroVision.BLL.Mapping;
 using PetroVision.DAL.Context;
+using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.Services;
@@ -38,18 +38,74 @@ public class DashboardService : IDashboardService
             .OrderBy(c => c.Name)
             .ToListAsync();
 
-        var activeAlerts = await _db.Alerts
-            .CountAsync(a => a.Status == AlertStatus.New && a.Camera.DepartmentId == departmentId);
+        var activeAlertLevels = await _db.Alerts
+            .Where(a => a.Status == AlertStatus.New && a.Camera.DepartmentId == departmentId)
+            .GroupBy(a => a.Level)
+            .Select(g => new { Level = g.Key, Count = g.Count() })
+            .ToListAsync();
+        int CountOf(AlertLevel level) => activeAlertLevels.FirstOrDefault(x => x.Level == level)?.Count ?? 0;
 
         var openIncidents = await _db.Incidents
             .CountAsync(i => i.Status != IncidentStatus.Closed && i.Camera.DepartmentId == departmentId);
 
-        var runningModels = cameras
+        var activeIncident = await _db.Incidents
+            .AsNoTracking()
+            .Include(i => i.Camera)
+            .Where(i => i.Status == IncidentStatus.Active && i.Camera.DepartmentId == departmentId)
+            .OrderByDescending(i => i.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        // A model "runs" when it is enabled on a camera the AI engine is currently reporting.
+        var modelTypes = cameras
             .Where(c => c.Health == CameraHealth.Online)
             .SelectMany(c => c.ModelConfigs)
             .Where(m => m.IsEnabled)
+            .Select(m => m.Type)
+            .Distinct()
+            .OrderBy(t => t)
             .ToList();
 
+        var setup = new DashboardSetupDto
+        {
+            CamerasAdded = cameras.Count,
+            CamerasWithModels = cameras.Count(c => c.ModelConfigs.Any(m => m.IsEnabled))
+        };
+
+        return new DashboardDto
+        {
+            DepartmentName = department.Name,
+            Setup = setup,
+            NeedsSetup = !setup.IsComplete,
+            ActiveAlerts = activeAlertLevels.Sum(x => x.Count),
+            ActiveAlertsByLevel = new AlertLevelCountsDto
+            {
+                Low = CountOf(AlertLevel.Low),
+                Medium = CountOf(AlertLevel.Medium),
+                High = CountOf(AlertLevel.High)
+            },
+            OpenIncidents = openIncidents,
+            ActiveIncident = activeIncident is null ? null : ToEvent(activeIncident),
+            CamerasOnline = cameras.Count(c => c.Health == CameraHealth.Online),
+            CamerasTotal = cameras.Count,
+            ModelsRunning = modelTypes.Count,
+            ModelTypes = modelTypes,
+            LatestEvents = await LatestEventsAsync(departmentId),
+            Cameras = cameras.Select(c => new DashboardCameraDto
+            {
+                Id = c.Id,
+                Name = c.Name,
+                Location = c.Location,
+                Health = c.Health,
+                IsMuted = c.IsMuted,
+                LastSeenAt = c.LastSeenAt,
+                Models = c.ModelConfigs.Where(m => m.IsEnabled).Select(m => m.Type).OrderBy(t => t).ToList()
+            }).ToList(),
+            Attention = _user.Role == nameof(UserRole.Manager) ? await AttentionAsync(departmentId) : null
+        };
+    }
+
+    private async Task<List<EventDto>> LatestEventsAsync(int departmentId)
+    {
         var alerts = await _db.Alerts
             .AsNoTracking()
             .Include(a => a.Camera)
@@ -66,43 +122,62 @@ public class DashboardService : IDashboardService
             .Take(LatestCount)
             .ToListAsync();
 
-        var events = alerts
-            .Select(a => new EventDto
-            {
-                Id = a.Id,
-                Kind = "Alert",
-                Title = a.Type == DetectionType.PPE ? "PPE missing" : $"{a.Type} alert",
-                Description = $"{a.Camera.Name} · {a.Camera.Location}",
-                Level = a.Level.ToString().ToUpperInvariant(),
-                Time = a.CreatedAt
-            })
-            .Concat(incidents.Select(i => new EventDto
-            {
-                Id = i.Id,
-                Kind = "Incident",
-                Title = $"{i.Type} detected",
-                Description = $"{i.Camera.Name} · {i.Camera.Location}",
-                Level = "INCIDENT",
-                Time = i.CreatedAt
-            }))
+        return alerts.Select(ToEvent)
+            .Concat(incidents.Select(ToEvent))
             .OrderByDescending(e => e.Time)
             .Take(LatestCount)
             .ToList();
+    }
 
-        return new DashboardDto
+    // Requests waiting for this manager: agents' sign-ups (same rule as SignupReviewService) and camera requests.
+    private async Task<DashboardAttentionDto> AttentionAsync(int departmentId)
+    {
+        var pendingSignups = await _db.Users.CountAsync(u =>
+            u.Status == UserStatus.Pending && u.Role == UserRole.Agent && u.DepartmentId == departmentId);
+
+        var cameraRequests = await _db.CameraRequests
+            .AsNoTracking()
+            .Where(r => r.DepartmentId == departmentId && r.Status == RequestStatus.Pending)
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => r.RequestedBy.FullName)
+            .ToListAsync();
+
+        return new DashboardAttentionDto
         {
-            DepartmentName = department.Name,
-            NeedsSetup = cameras.Count == 0,
-            ActiveAlerts = activeAlerts,
-            OpenIncidents = openIncidents,
-            CamerasOnline = cameras.Count(c => c.Health == CameraHealth.Online),
-            CamerasTotal = cameras.Count,
-            ModelsRunning = runningModels.Count,
-            ModelTypes = runningModels.Select(m => m.Type).Distinct().OrderBy(t => t).ToList(),
-            LatestEvents = events,
-            Cameras = cameras.Select(c => c.ToDto()).ToList()
+            PendingSignups = pendingSignups,
+            PendingCameraRequests = cameraRequests.Count,
+            CameraRequesters = cameraRequests.Distinct().Take(3).ToList()
         };
     }
+
+    private static EventDto ToEvent(Alert a) => new()
+    {
+        Id = a.Id,
+        Kind = "Alert",
+        Title = a.Type switch
+        {
+            DetectionType.PPE => "PPE missing",
+            DetectionType.Smoke => "Smoke detected",
+            _ => $"{a.Type} alert"
+        },
+        Description = $"{a.Camera.Name} · {a.Camera.Location}",
+        Level = a.Level.ToString().ToUpperInvariant(),
+        Status = a.Status.ToString(),
+        CameraId = a.CameraId,
+        Time = a.CreatedAt
+    };
+
+    private static EventDto ToEvent(Incident i) => new()
+    {
+        Id = i.Id,
+        Kind = "Incident",
+        Title = i.Type == IncidentType.Other ? "Incident reported" : $"{i.Type} detected",
+        Description = $"{i.Camera.Name} · {i.Camera.Location}",
+        Level = "INCIDENT",
+        Status = i.Status.ToString(),
+        CameraId = i.CameraId,
+        Time = i.CreatedAt
+    };
 
     // ---------- Owner ----------
     public async Task<OwnerDashboardDto> GetOwnerAsync()

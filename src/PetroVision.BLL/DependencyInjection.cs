@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<IAlertService, AlertService>();
         services.AddScoped<IIncidentService, IncidentService>();
         services.AddScoped<IDetectionService, DetectionService>();
+        services.AddScoped<ICameraHealthService, CameraHealthService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
         services.AddScoped<ISessionValidator, SessionValidator>();
         services.AddScoped<IAuditLogger, AuditLogger>();
