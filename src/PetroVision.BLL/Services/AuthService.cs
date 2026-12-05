@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using PetroVision.BLL.DTOs;
+using PetroVision.BLL.Email;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.DAL.Context;
@@ -20,16 +22,19 @@ public class AuthService : IAuthService
     private readonly IAuditLogger _audit;
     private readonly IEmailSender _email;
     private readonly TimeProvider _time;
+    private readonly ILogger<AuthService> _logger;
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
-    public AuthService(PetroVisionDbContext db, ITokenService tokens, IAuditLogger audit, IEmailSender email, TimeProvider time)
+    public AuthService(PetroVisionDbContext db, ITokenService tokens, IAuditLogger audit, IEmailSender email, TimeProvider time,
+        ILogger<AuthService> logger)
     {
         _db = db;
         _tokens = tokens;
         _audit = audit;
         _email = email;
         _time = time;
+        _logger = logger;
     }
 
     public async Task<LoginResponseDto> LoginAsync(LoginRequestDto request)
@@ -168,9 +173,16 @@ public class AuthService : IAuthService
         user.PasswordResetAttempts = 0;
         await _db.SaveChangesAsync();
 
-        await _email.SendAsync(user.Email, "PetroVision 360 password reset code",
-            $"Hello {user.FullName},\n\nYour password reset code is {code}. It expires in 15 minutes.\n" +
-            "If you did not ask for it, you can ignore this email.");
+        try
+        {
+            await _email.SendAsync(EmailTemplates.PasswordResetCode(user.Email, user.FullName, code, ResetCodeLifetime));
+        }
+        catch (Exception ex)
+        {
+            // Same answer as for an unknown account: a failure must not reveal that this one exists.
+            // The user can ask for a new code after the resend delay.
+            _logger.LogError(ex, "Password reset email to user {UserId} could not be sent", user.Id);
+        }
 
         return response;
     }
