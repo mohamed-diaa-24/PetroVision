@@ -114,6 +114,9 @@ Notes:
   **PPE alerts only**, until a set time. Fire, smoke and falls are life-safety events and are never paused.
   The mute ends by itself (the watchdog logs it as done by the system); who muted, why and until when is in the
   activity log. A camera with no PPE model cannot be muted. Rules: `PetroVision.BLL/Rules/MuteRules.cs`.
+- **Stream URL** is required when adding or editing a camera (and for camera add requests): a full `rtsp`,
+  `rtsps`, `rtmp`, `http` or `https` address. The connection test uses the same rule, so a URL that passes the
+  test can always be saved. Rules: `PetroVision.BLL/Rules/StreamUrlRules.cs`.
 - **Camera passwords:** the stream address is returned in full only to managers and agents with `ManageCameras`;
   everyone else (and every SignalR event) gets it with the password masked (`rtsp://admin:***@10.0.0.9/...`).
 - A camera is Online only while the AI engine reports it (heartbeat every 10 s). `CameraWatchdogService` marks
