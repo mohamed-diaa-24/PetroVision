@@ -111,9 +111,29 @@ public sealed class AlertServiceTests : IDisposable
     {
         await ArrangeAsync();
         var alert = await AlertAsync();
-        await AsAsync(_agent, s => s.EscalateAsync(alert.Id));
+        var incident = await AsAsync(_agent, s => s.EscalateAsync(alert.Id));
 
         await Assert.ThrowsAsync<ConflictException>(() => AsAsync(_agent, s => s.EscalateAsync(alert.Id)));
+        await Assert.ThrowsAsync<ConflictException>(() => AsAsync(_agent, s => s.DismissAsync(alert.Id, DismissReason.Reflection)));
+        Assert.Equal(incident.Id, (await AsAsync(_agent, s => s.GetByIdAsync(alert.Id))).IncidentId);
+    }
+
+    [Fact]
+    public async Task A_stale_dismissal_cannot_overwrite_an_acknowledgement_or_write_an_audit()
+    {
+        await ArrangeAsync();
+        var alert = await AlertAsync();
+        await using var stale = _database.CreateContext();
+        await stale.Alerts.SingleAsync(a => a.Id == alert.Id);
+        await AsAsync(_agent, s => s.AcknowledgeAsync(alert.Id));
+
+        var user = FakeCurrentUser.For(_agent);
+        var service = new AlertService(stale, user, new AuditLogger(stale, user, _time), _events,
+            NullLogger<AlertService>.Instance, _time);
+        await Assert.ThrowsAsync<ConflictException>(() => service.DismissAsync(alert.Id, DismissReason.Reflection));
+        await using var verify = _database.CreateContext();
+        Assert.Equal(AlertStatus.Acknowledged, (await verify.Alerts.SingleAsync(a => a.Id == alert.Id)).Status);
+        Assert.False(await verify.AuditLogs.AnyAsync(l => l.Action == AuditAction.AlertDismissed));
     }
 
     [Fact]

@@ -10,6 +10,7 @@ public class AlertConfiguration : IEntityTypeConfiguration<Alert>
     {
         b.Property(x => x.Reason).IsRequired().HasMaxLength(250);
         b.Property(x => x.EvidenceUrl).HasMaxLength(500);
+        b.Property(x => x.WorkflowVersion).IsConcurrencyToken();
 
         b.HasIndex(x => x.Status);
         b.HasIndex(x => x.CreatedAt);

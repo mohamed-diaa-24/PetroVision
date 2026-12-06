@@ -83,8 +83,14 @@ public class AlertService : IAlertService
         var alert = await Scoped().AsNoTracking().WithDetails().FirstOrDefaultAsync(a => a.Id == id)
             ?? throw new NotFoundException("Alert not found.");
 
-        return alert.ToDto();
+        var record = alert.ToDto();
+        record.IncidentId = await FindIncidentAsync(id);
+        return record;
     }
+
+    // Legacy data can contain duplicate escalations. Link to the original one.
+    private Task<int?> FindIncidentAsync(int alertId) => _db.Incidents
+        .Where(i => i.SourceAlertId == alertId).OrderBy(i => i.Id).Select(i => (int?)i.Id).FirstOrDefaultAsync();
 
     public async Task<AlertDto> AcknowledgeAsync(int id)
     {
@@ -98,7 +104,7 @@ public class AlertService : IAlertService
         alert.HandledAt = UtcNow;
 
         _audit.Add(AuditAction.AlertAcknowledged, nameof(Alert), alert.Id, $"Alert #{alert.Id}");
-        await _db.SaveChangesAsync();
+        await SaveWorkflowAsync(alert);
 
         var result = await GetByIdAsync(id);
         await NotifyAlertUpdatedAsync(result);
@@ -111,6 +117,8 @@ public class AlertService : IAlertService
 
         if (alert.Status == AlertStatus.Dismissed)
             throw new ConflictException("This alert is already dismissed.");
+        if (await FindIncidentAsync(id) is not null)
+            throw new ConflictException("This alert has been escalated. Review its linked incident.");
 
         alert.Status = AlertStatus.Dismissed;
         alert.DismissReason = reason;
@@ -118,7 +126,7 @@ public class AlertService : IAlertService
         alert.HandledAt = UtcNow;
 
         _audit.Add(AuditAction.AlertDismissed, nameof(Alert), alert.Id, $"Alert #{alert.Id}", $"Reason: {reason}");
-        await _db.SaveChangesAsync();
+        await SaveWorkflowAsync(alert);
 
         var result = await GetByIdAsync(id);
         await NotifyAlertUpdatedAsync(result);
@@ -132,7 +140,7 @@ public class AlertService : IAlertService
         if (alert.Status == AlertStatus.Dismissed)
             throw new ConflictException("Dismissed alerts cannot be escalated.");
 
-        if (await _db.Incidents.AnyAsync(i => i.SourceAlertId == alert.Id))
+        if (await FindIncidentAsync(id) is not null)
             throw new ConflictException("This alert was already escalated to an incident.");
 
         var incident = new Incident
@@ -147,19 +155,20 @@ public class AlertService : IAlertService
             Status = IncidentStatus.Active,
             Confidence = alert.Confidence,
             EvidenceUrl = alert.EvidenceUrl,
-            Note = $"Escalated from alert #{alert.Id}",
+            Note = alert.Reason,
             SourceAlertId = alert.Id,
             CreatedAt = UtcNow
         };
 
-        var alertStatusChanged = alert.Status == AlertStatus.New;
-        if (alertStatusChanged)
+        if (alert.Status == AlertStatus.New)
         {
             alert.Status = AlertStatus.Acknowledged;
             alert.HandledById = _user.UserId;
             alert.HandledAt = UtcNow;
         }
 
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await SaveWorkflowAsync(alert);
         _db.Incidents.Add(incident);
         await _db.SaveChangesAsync();
 
@@ -167,12 +176,27 @@ public class AlertService : IAlertService
         await _db.SaveChangesAsync();
 
         var created = (await _db.Incidents.AsNoTracking().WithDetails().FirstAsync(i => i.Id == incident.Id)).ToDto();
+        var updated = await GetByIdAsync(id);
+        await transaction.CommitAsync();
 
         await _events.TryNotifyAsync(_logger, "IncidentCreated", n => n.IncidentCreatedAsync(DepartmentId, created));
-        if (alertStatusChanged)
-            await _events.TryNotifyAsync(_logger, "AlertUpdated", async n => await n.AlertUpdatedAsync(DepartmentId, await GetByIdAsync(id)));
+        await NotifyAlertUpdatedAsync(updated);
 
         return created;
+    }
+
+    private async Task SaveWorkflowAsync(Alert alert)
+    {
+        // Escalation also advances the version when the alert is already acknowledged.
+        alert.WorkflowVersion++;
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("Another operator updated this alert. Review its current status and try again.");
+        }
     }
 
     private Task NotifyAlertUpdatedAsync(AlertDto alert)
