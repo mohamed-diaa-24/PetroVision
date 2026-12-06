@@ -56,11 +56,18 @@ public class AgentService : IAgentService
         return agents.Select(ToDto).ToList();
     }
 
-    public async Task<AgentDto> GetByIdAsync(int id)
+    public async Task<AgentDetailDto> GetByIdAsync(int id)
     {
-        var agent = await Agents().AsNoTracking().FirstOrDefaultAsync(u => u.Id == id)
+        var agent = await Agents().AsNoTracking().Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == id)
             ?? throw new NotFoundException("Agent not found.");
-        return ToDto(agent);
+
+        var detail = new AgentDetailDto
+        {
+            Department = agent.Department?.Name,
+            HandledIncidents = await _db.Incidents.CountAsync(i => i.HandlerId == agent.Id)
+        };
+        Fill(detail, agent);
+        return detail;
     }
 
     public async Task<CreatedAgentDto> CreateAsync(CreateAgentDto dto)
@@ -103,24 +110,36 @@ public class AgentService : IAgentService
     public async Task<AgentDto> SetPermissionsAsync(int id, List<PermissionType> permissions)
     {
         var agent = await LoadAsync(id);
-        ReplacePermissions(agent, permissions);
+        EnsureActive(agent);
 
-        _audit.Add(AuditAction.PermissionsUpdated, nameof(User), agent.Id, agent.FullName, DescribePermissions(permissions));
-        await _db.SaveChangesAsync();
+        if (ReplacePermissions(agent, permissions))
+        {
+            _audit.Add(AuditAction.PermissionsUpdated, nameof(User), agent.Id, agent.FullName, DescribePermissions(permissions));
+            await _db.SaveChangesAsync();
+        }
 
         return ToDto(agent);
     }
 
-    // "Senior Agent" = every permission, for every active agent of the department.
-    public async Task<List<AgentDto>> ApplySeniorTemplateAsync()
+    // Permissions tab: every changed row in one save. One unknown or expired agent rejects the whole save,
+    // so the table never ends up half applied.
+    public async Task<List<AgentDto>> SetTeamPermissionsAsync(UpdateTeamPermissionsDto dto)
     {
-        var all = Enum.GetValues<PermissionType>().ToList();
-        var agents = await Agents().Where(u => u.Status == UserStatus.Active).ToListAsync();
+        var ids = dto.Agents.Select(a => a.AgentId).ToList();
+        if (ids.Distinct().Count() != ids.Count)
+            throw new BadRequestException("Each agent can appear only once.");
 
-        foreach (var agent in agents)
+        var agents = await Agents().Where(u => ids.Contains(u.Id)).ToListAsync();
+        if (agents.Count != ids.Count)
+            throw new NotFoundException("Agent not found.");
+
+        foreach (var agent in agents) EnsureActive(agent);
+
+        foreach (var change in dto.Agents)
         {
-            ReplacePermissions(agent, all);
-            _audit.Add(AuditAction.PermissionsUpdated, nameof(User), agent.Id, agent.FullName, "Senior Agent template");
+            var agent = agents.First(a => a.Id == change.AgentId);
+            if (ReplacePermissions(agent, change.Permissions))
+                _audit.Add(AuditAction.PermissionsUpdated, nameof(User), agent.Id, agent.FullName, DescribePermissions(change.Permissions));
         }
 
         await _db.SaveChangesAsync();
@@ -158,15 +177,27 @@ public class AgentService : IAgentService
     }
 
     // ---------- helpers ----------
-    private void ReplacePermissions(User agent, IEnumerable<PermissionType> permissions)
+    // Returns false when the agent already had exactly these permissions: nothing is saved and the
+    // agent stays signed in. Saving an unchanged row used to sign the agent out for nothing.
+    private bool ReplacePermissions(User agent, IEnumerable<PermissionType> permissions)
     {
         var wanted = permissions.Distinct().ToList();
+        var removed = agent.Permissions.Where(p => !wanted.Contains(p.Permission)).ToList();
+        var added = wanted.Where(p => agent.Permissions.All(x => x.Permission != p)).ToList();
+        if (removed.Count == 0 && added.Count == 0) return false;
 
-        _db.AgentPermissions.RemoveRange(agent.Permissions.Where(p => !wanted.Contains(p.Permission)).ToList());
-        foreach (var p in wanted.Where(p => agent.Permissions.All(x => x.Permission != p)))
-            agent.Permissions.Add(new AgentPermission { Permission = p });
+        _db.AgentPermissions.RemoveRange(removed);
+        foreach (var p in removed) agent.Permissions.Remove(p);
+        foreach (var p in added) agent.Permissions.Add(new AgentPermission { Permission = p });
 
         agent.SecurityStamp = NewStamp();   // old token loses the old permission claims
+        return true;
+    }
+
+    private static void EnsureActive(User agent)
+    {
+        if (agent.Status != UserStatus.Active)
+            throw new ConflictException($"{agent.FullName}'s account is expired. Reactivate it before changing permissions.");
     }
 
     private static string DescribePermissions(List<PermissionType> permissions)
@@ -181,17 +212,24 @@ public class AgentService : IAgentService
         return $"PV-{body}!";
     }
 
-    private AgentDto ToDto(User u) => new()
+    private AgentDto ToDto(User u)
     {
-        Id = u.Id,
-        FullName = u.FullName,
-        EmployeeCode = u.EmployeeCode,
-        Email = u.Email,
-        Status = u.Status,
-        IsOnline = u.Status == UserStatus.Active && u.LastActiveAt.HasValue
-                   && UtcNow - u.LastActiveAt.Value <= OnlineWindow,
-        LastActiveAt = u.LastActiveAt,
-        CreatedAt = u.CreatedAt,
-        Permissions = u.Permissions.Select(p => p.Permission).OrderBy(p => p).ToList()
-    };
+        var dto = new AgentDto();
+        Fill(dto, u);
+        return dto;
+    }
+
+    private void Fill(AgentDto dto, User u)
+    {
+        dto.Id = u.Id;
+        dto.FullName = u.FullName;
+        dto.EmployeeCode = u.EmployeeCode;
+        dto.Email = u.Email;
+        dto.Status = u.Status;
+        dto.IsOnline = u.Status == UserStatus.Active && u.LastActiveAt.HasValue
+                       && UtcNow - u.LastActiveAt.Value <= OnlineWindow;
+        dto.LastActiveAt = u.LastActiveAt;
+        dto.CreatedAt = u.CreatedAt;
+        dto.Permissions = u.Permissions.Select(p => p.Permission).OrderBy(p => p).ToList();
+    }
 }

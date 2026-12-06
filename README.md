@@ -104,7 +104,7 @@ which accounts exist; the user can ask for a new code after a minute.
 | Alerts | `GET`, `GET {id}`, `POST {id}/acknowledge`, `POST {id}/dismiss`, `POST {id}/escalate` | Staff |
 | Incidents | `GET`, `GET {id}`, `GET assignees`, `POST`, `POST {id}/acknowledge`, `POST {id}/close`, `POST {id}/reassign` | Staff (Owner read-only) |
 | Sign-up requests | `GET`, `POST {userId}/approve`, `POST {userId}/reject` | Manager (agents) / Owner (managers) |
-| Agents | `GET`, `GET {id}`, `POST`, `PUT {id}/permissions`, `POST permissions/senior-template`, `POST {id}/end-service`, `POST {id}/reactivate` | Manager |
+| Agents | `GET`, `GET {id}`, `POST`, `PUT {id}/permissions`, `PUT permissions` (several agents in one save), `POST {id}/end-service`, `POST {id}/reactivate` | Manager |
 | Activity | `GET mine`, `GET team` | signed in / Manager, Owner, ViewTeamLogs |
 | Analytics | `GET ?days=7&departmentId=` | Manager / Owner |
 | Announcements | `GET`, `POST`, `POST {id}/seen`, `PATCH {id}/pin`, `DELETE {id}` | Staff / PostAnnouncements |

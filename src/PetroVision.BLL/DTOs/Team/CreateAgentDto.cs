@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using PetroVision.BLL.Validation;
 using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.DTOs;
@@ -14,5 +15,6 @@ public class CreateAgentDto
     [Required, EmailAddress, StringLength(150)]
     public string Email { get; set; } = string.Empty;
 
+    [KnownPermissions]
     public List<PermissionType> Permissions { get; set; } = new();
 }

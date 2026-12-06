@@ -22,7 +22,7 @@ public class AgentsController : ControllerBase
         => Ok(await _agents.GetAllAsync(status));
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<AgentDto>> GetById(int id) => Ok(await _agents.GetByIdAsync(id));
+    public async Task<ActionResult<AgentDetailDto>> GetById(int id) => Ok(await _agents.GetByIdAsync(id));
 
     [HttpPost]
     public async Task<ActionResult<CreatedAgentDto>> Create(CreateAgentDto dto)
@@ -35,8 +35,10 @@ public class AgentsController : ControllerBase
     public async Task<ActionResult<AgentDto>> SetPermissions(int id, UpdatePermissionsDto dto)
         => Ok(await _agents.SetPermissionsAsync(id, dto.Permissions));
 
-    [HttpPost("permissions/senior-template")]
-    public async Task<ActionResult<List<AgentDto>>> ApplySeniorTemplate() => Ok(await _agents.ApplySeniorTemplateAsync());
+    // Permissions tab: the changed rows in one save (the Senior template is applied in the table, then saved here).
+    [HttpPut("permissions")]
+    public async Task<ActionResult<List<AgentDto>>> SetTeamPermissions(UpdateTeamPermissionsDto dto)
+        => Ok(await _agents.SetTeamPermissionsAsync(dto));
 
     [HttpPost("{id:int}/end-service")]
     public async Task<ActionResult<AgentDto>> EndService(int id) => Ok(await _agents.EndServiceAsync(id));
