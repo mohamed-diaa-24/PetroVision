@@ -29,7 +29,11 @@ public sealed class IncidentRegisterTests(PetroVisionApiFactory factory) : IClas
         var assignees = await manager.GetFromJsonAsync<List<AssigneeDto>>("/api/Incidents/assignees", HttpClientExtensions.Json);
         var agent = assignees!.First(person => person.Role == "Agent");
         var reassigned = await manager.PostAsJsonAsync($"{path}/reassign", new { assigneeId = agent.Id });
-        Assert.Equal(agent.Id, (await reassigned.ReadAsync<IncidentDto>()).HandlerId);
+        var assignment = await reassigned.ReadAsync<IncidentDto>();
+        Assert.Equal(agent.Id, assignment.HandlerId);
+        Assert.NotNull(assignment.ChangedById);
+        Assert.NotEqual(assignment.HandlerId, assignment.ChangedById);
+        Assert.Equal(AuditAction.IncidentReassigned, assignment.Change);
         var closed = await manager.PostAsJsonAsync($"{path}/close", new { note = "Area checked" });
         Assert.Equal(IncidentStatus.Closed, (await closed.ReadAsync<IncidentDto>()).Status);
         var final = await owner.GetFromJsonAsync<IncidentDto>(path, HttpClientExtensions.Json);

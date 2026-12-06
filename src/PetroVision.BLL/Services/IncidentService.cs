@@ -136,8 +136,7 @@ public class IncidentService : IIncidentService
         incident.Status = IncidentStatus.Acknowledged;
         incident.HandlerId = _user.UserId;
 
-        _audit.Add(AuditAction.IncidentAcknowledged, nameof(Incident), incident.Id, $"Incident #{incident.Id}");
-        return await SaveUpdateAsync(id);
+        return await SaveUpdateAsync(incident, AuditAction.IncidentAcknowledged);
     }
 
     public async Task<IncidentDto> CloseAsync(int id, string note)
@@ -156,8 +155,7 @@ public class IncidentService : IIncidentService
         incident.ClosedAt = UtcNow;
         incident.HandlerId ??= _user.UserId;
 
-        _audit.Add(AuditAction.IncidentClosed, nameof(Incident), incident.Id, $"Incident #{incident.Id}", incident.Note);
-        return await SaveUpdateAsync(id);
+        return await SaveUpdateAsync(incident, AuditAction.IncidentClosed, incident.Note);
     }
 
     public async Task<IncidentDto> ReassignAsync(int id, int assigneeId)
@@ -177,13 +175,12 @@ public class IncidentService : IIncidentService
         incident.HandlerId = assignee.Id;
         incident.Status = IncidentStatus.Acknowledged;
 
-        _audit.Add(AuditAction.IncidentReassigned, nameof(Incident), incident.Id, $"Incident #{incident.Id}",
-            $"Assigned to {assignee.FullName}");
-        return await SaveUpdateAsync(id);
+        return await SaveUpdateAsync(incident, AuditAction.IncidentReassigned, $"Assigned to {assignee.FullName}");
     }
 
-    private async Task<IncidentDto> SaveUpdateAsync(int id)
+    private async Task<IncidentDto> SaveUpdateAsync(Incident incident, AuditAction action, string? details = null)
     {
+        _audit.Add(action, nameof(Incident), incident.Id, $"Incident #{incident.Id}", details);
         try
         {
             // EF commits the incident and its audit entry in the same transaction.
@@ -194,7 +191,9 @@ public class IncidentService : IIncidentService
             throw new ConflictException("Another operator updated this incident. Review its current status and try again.");
         }
 
-        var result = await GetByIdAsync(id);
+        var result = await GetByIdAsync(incident.Id);
+        result.ChangedById = _user.UserId;
+        result.Change = action;
         await _events.TryNotifyAsync(_logger, "IncidentUpdated", n => n.IncidentUpdatedAsync(DepartmentId, result));
         return result;
     }

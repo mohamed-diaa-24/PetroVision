@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.DTOs;
@@ -20,4 +21,9 @@ public class IncidentDto
     public string? Handler { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
+    // Populated on workflow responses and IncidentUpdated broadcasts.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ChangedById { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AuditAction? Change { get; set; }
 }
