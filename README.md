@@ -123,6 +123,13 @@ Notes:
 - **Stream URL** is required when adding or editing a camera (and for camera add requests): a full `rtsp`,
   `rtsps`, `rtmp`, `http` or `https` address. The connection test uses the same rule, so a URL that passes the
   test can always be saved. Rules: `PetroVision.BLL/Rules/StreamUrlRules.cs`.
+- **Live monitoring:** `GET /api/Cameras/live?page=1&pageSize=9&filter=All|Warning|Incident|Offline&search=` pages,
+  filters and counts in the database (page size up to 48); `GET /api/Cameras/{id}/overview` adds the camera's last
+  10 events. Pictures come from the AI engine (`AiEngine:Url`, set by docker compose): `GET /api/Cameras/{id}/snapshot`
+  is kept one second and shared by every viewer (the engine is asked at most once per camera per second), and
+  `GET /api/Cameras/{id}/live` relays the engine's stream at 12 fps unless the camera has its own live URL.
+- **Media tokens:** `<img src>` cannot send a header, so pictures and video take `?access_token=`. Put a
+  `POST /api/Auth/media-token` token there (10 minutes, opens pictures and video only), not the session token.
 - **Camera passwords:** the stream address is returned in full only to managers and agents with `ManageCameras`;
   everyone else (and every SignalR event) gets it with the password masked (`rtsp://admin:***@10.0.0.9/...`).
 - A camera is Online only while the AI engine reports it (heartbeat every 10 s). `CameraWatchdogService` marks
