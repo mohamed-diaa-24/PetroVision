@@ -497,6 +497,7 @@ namespace PetroVision.DAL.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<int?>("HandlerId")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<string>("Note")
@@ -507,6 +508,7 @@ namespace PetroVision.DAL.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<int>("Type")

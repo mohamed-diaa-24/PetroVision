@@ -122,8 +122,7 @@ public class IncidentService : IIncidentService
         incident.HandlerId = _user.UserId;
 
         _audit.Add(AuditAction.IncidentAcknowledged, nameof(Incident), incident.Id, $"Incident #{incident.Id}");
-        await _db.SaveChangesAsync();
-        return await UpdatedAsync(id);
+        return await SaveUpdateAsync(id);
     }
 
     public async Task<IncidentDto> CloseAsync(int id, string note)
@@ -142,8 +141,7 @@ public class IncidentService : IIncidentService
         incident.HandlerId ??= _user.UserId;
 
         _audit.Add(AuditAction.IncidentClosed, nameof(Incident), incident.Id, $"Incident #{incident.Id}", incident.Note);
-        await _db.SaveChangesAsync();
-        return await UpdatedAsync(id);
+        return await SaveUpdateAsync(id);
     }
 
     public async Task<IncidentDto> ReassignAsync(int id, int assigneeId)
@@ -165,13 +163,21 @@ public class IncidentService : IIncidentService
 
         _audit.Add(AuditAction.IncidentReassigned, nameof(Incident), incident.Id, $"Incident #{incident.Id}",
             $"Assigned to {assignee.FullName}");
-        await _db.SaveChangesAsync();
-        return await UpdatedAsync(id);
+        return await SaveUpdateAsync(id);
     }
 
-    // Reloads the incident after a saved change and pushes IncidentUpdated (department + owners).
-    private async Task<IncidentDto> UpdatedAsync(int id)
+    private async Task<IncidentDto> SaveUpdateAsync(int id)
     {
+        try
+        {
+            // EF commits the incident and its audit entry in the same transaction.
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("Another operator updated this incident. Review its current status and try again.");
+        }
+
         var result = await GetByIdAsync(id);
         await _events.TryNotifyAsync(_logger, "IncidentUpdated", n => n.IncidentUpdatedAsync(DepartmentId, result));
         return result;
