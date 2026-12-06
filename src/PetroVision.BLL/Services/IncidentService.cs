@@ -49,15 +49,30 @@ public class IncidentService : IIncidentService
         => await Scoped(forWrite: true).FirstOrDefaultAsync(i => i.Id == id)
            ?? throw new NotFoundException("Incident not found.");
 
-    public async Task<List<IncidentDto>> GetAllAsync(IncidentStatus? status, IncidentType? type)
+    private IOrderedQueryable<Incident> Filtered(IncidentStatus? status, IncidentType? type)
     {
-        IQueryable<Incident> query = Scoped().AsNoTracking().WithDetails();
+        var query = Scoped().AsNoTracking();
 
         if (status.HasValue) query = query.Where(i => i.Status == status.Value);
         if (type.HasValue) query = query.Where(i => i.Type == type.Value);
 
-        var incidents = await query.OrderByDescending(i => i.CreatedAt).ToListAsync();
+        return query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id);
+    }
+
+    public async Task<List<IncidentDto>> GetAllAsync(IncidentStatus? status, IncidentType? type)
+    {
+        var incidents = await Filtered(status, type).WithDetails().ToListAsync();
         return incidents.Select(i => i.ToDto()).ToList();
+    }
+
+    public async Task<IncidentPageDto> GetPageAsync(IncidentQueryDto query, CancellationToken ct)
+    {
+        var filtered = Filtered(query.Status, query.Type);
+        var count = await filtered.CountAsync(ct);
+        var pages = (int)Math.Ceiling((double)count / query.PageSize);
+        var page = Math.Min(query.Page, Math.Max(1, pages));
+        var rows = await filtered.Skip((page - 1) * query.PageSize).Take(query.PageSize).WithDetails().ToListAsync(ct);
+        return new IncidentPageDto(rows.Select(i => i.ToDto()).ToList(), page, query.PageSize, count, pages);
     }
 
     public async Task<IncidentDto> GetByIdAsync(int id)

@@ -22,6 +22,10 @@ public class IncidentsController : ControllerBase
         [FromQuery] IncidentStatus? status, [FromQuery] IncidentType? type)
         => Ok(await _incidents.GetAllAsync(status, type));
 
+    [HttpGet("page")]
+    public async Task<ActionResult<IncidentPageDto>> GetPage([FromQuery] IncidentQueryDto query, CancellationToken ct)
+        => Ok(await _incidents.GetPageAsync(query, ct));
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<IncidentDto>> GetById(int id) => Ok(await _incidents.GetByIdAsync(id));
 
