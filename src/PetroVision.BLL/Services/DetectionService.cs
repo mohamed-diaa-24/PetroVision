@@ -209,6 +209,15 @@ public class DetectionService : IDetectionService
     // without one it is per camera, as before.
     private Task<bool> IsAlertCoolingDownAsync(int cameraId, DetectionType type, int? trackId, int cooldownMinutes, DateTime now)
     {
+        if (type == DetectionType.Smoke)
+        {
+            var dismissedCutoff = now.AddMinutes(-Math.Max(cooldownMinutes, 0));
+            // Keep one warning pending review. An acknowledged warning allows the next confirmed report.
+            return _db.Alerts.AnyAsync(a => a.CameraId == cameraId && a.Type == DetectionType.Smoke
+                && (a.Status == AlertStatus.New || (cooldownMinutes > 0 && a.Status == AlertStatus.Dismissed
+                    && (a.HandledAt ?? a.CreatedAt) >= dismissedCutoff)));
+        }
+
         if (cooldownMinutes <= 0) return Task.FromResult(false);
 
         var cutoff = now.AddMinutes(-cooldownMinutes);

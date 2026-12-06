@@ -91,14 +91,14 @@ public sealed class AlertServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Escalating_smoke_opens_a_fire_incident_and_acknowledges_the_alert()
+    public async Task Escalating_smoke_preserves_its_type_and_acknowledges_the_alert()
     {
         await ArrangeAsync();
         var alert = await AlertAsync(DetectionType.Smoke);
 
         var incident = await AsAsync(_agent, s => s.EscalateAsync(alert.Id));
 
-        Assert.Equal(IncidentType.Fire, incident.Type);
+        Assert.Equal(IncidentType.Smoke, incident.Type);
         await using var db = _database.CreateContext();
         var saved = await db.Incidents.SingleAsync(i => i.Id == incident.Id);
         Assert.Equal(alert.Id, saved.SourceAlertId);
