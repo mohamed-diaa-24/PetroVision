@@ -105,6 +105,31 @@ public sealed class DetectionServiceTests : IDisposable
         Assert.Equal("Smoke detected", alert.Reason);
     }
 
+    [Fact]
+    public async Task Confirmed_smoke_can_notify_again_after_acknowledgement()
+    {
+        var camera = await CameraWithAsync(TestData.Model(DetectionType.Smoke, cooldownMinutes: 5));
+        var detection = Detection(camera, DetectionType.Smoke);
+        var first = await DetectAsync(detection);
+        Assert.Equal(DetectionOutcome.AlertCreated, first.Outcome);
+        Assert.Equal(DetectionOutcome.IgnoredDuplicate, (await DetectAsync(detection)).Outcome);
+
+        await using (var db = _database.CreateContext())
+        {
+            var department = await db.Departments.SingleAsync();
+            var agent = await TestData.AddUserAsync(db, UserRole.Agent, department);
+            var user = FakeCurrentUser.For(agent);
+            var service = new AlertService(db, user, new AuditLogger(db, user, _time), _events,
+                NullLogger<AlertService>.Instance, _time);
+            await service.AcknowledgeAsync(first.Id!.Value);
+        }
+
+        var second = await DetectAsync(detection);
+        Assert.Equal(DetectionOutcome.AlertCreated, second.Outcome);
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(2, _events.Events.Count(name => name == nameof(IEventNotifier.AlertCreatedAsync)));
+    }
+
     // ---------- alert cooldown ----------
 
     [Fact]
