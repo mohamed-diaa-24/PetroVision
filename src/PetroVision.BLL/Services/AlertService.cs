@@ -45,16 +45,37 @@ public class AlertService : IAlertService
         => await Scoped().FirstOrDefaultAsync(a => a.Id == id)
            ?? throw new NotFoundException("Alert not found.");
 
-    public async Task<List<AlertDto>> GetAllAsync(AlertStatus? status, AlertLevel? level, int? cameraId)
+    private IQueryable<Alert> Filtered(AlertStatus? status, AlertLevel? level, int? cameraId)
     {
-        IQueryable<Alert> query = Scoped().AsNoTracking().WithDetails();
+        var query = Scoped().AsNoTracking();
 
         if (status.HasValue) query = query.Where(a => a.Status == status.Value);
         if (level.HasValue) query = query.Where(a => a.Level == level.Value);
         if (cameraId.HasValue) query = query.Where(a => a.CameraId == cameraId.Value);
 
-        var alerts = await query.OrderByDescending(a => a.CreatedAt).ToListAsync();
+        return query;
+    }
+
+    public async Task<List<AlertDto>> GetAllAsync(AlertStatus? status, AlertLevel? level, int? cameraId)
+    {
+        var alerts = await Filtered(status, level, cameraId).OrderByDescending(a => a.CreatedAt)
+            .ThenByDescending(a => a.Id).WithDetails().ToListAsync();
         return alerts.Select(a => a.ToDto()).ToList();
+    }
+
+    public async Task<AlertPageDto> GetPageAsync(AlertQueryDto query, CancellationToken ct)
+    {
+        var filtered = Filtered(query.Status, query.Level, query.CameraId);
+        if (query.Type is { } type) filtered = filtered.Where(a => a.Type == type);
+        if (query.From is { } from) filtered = filtered.Where(a => a.CreatedAt >= from.UtcDateTime);
+        if (query.Before is { } before) filtered = filtered.Where(a => a.CreatedAt < before.UtcDateTime);
+
+        var count = await filtered.CountAsync(ct);
+        var pages = (int)Math.Ceiling((double)count / query.PageSize);
+        var page = Math.Min(query.Page, Math.Max(1, pages));
+        var rows = await filtered.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+            .Skip((page - 1) * query.PageSize).Take(query.PageSize).WithDetails().ToListAsync(ct);
+        return new AlertPageDto(rows.Select(a => a.ToDto()).ToList(), page, query.PageSize, count, pages);
     }
 
     public async Task<AlertDto> GetByIdAsync(int id)
