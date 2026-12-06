@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using PetroVision.API.Extensions;
 using PetroVision.API.Services;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Settings;
 
 namespace PetroVision.API.Controllers;
 
@@ -15,11 +17,15 @@ public class CamerasController : ControllerBase
     private readonly ILiveMonitoringService _live;
     private readonly IStreamProbe _probe;
     private readonly IHttpClientFactory _http;
+    private readonly EngineSnapshots _snapshots;
+    private readonly AiEngineSettings _engine;
     private readonly ILogger<CamerasController> _logger;
 
     public CamerasController(ICameraService cameras, ILiveMonitoringService live, IStreamProbe probe, IHttpClientFactory http,
-        ILogger<CamerasController> logger)
+        EngineSnapshots snapshots, IOptions<AiEngineSettings> engine, ILogger<CamerasController> logger)
     {
+        _snapshots = snapshots;
+        _engine = engine.Value;
         _cameras = cameras;
         _live = live;
         _probe = probe;
@@ -47,7 +53,24 @@ public class CamerasController : ControllerBase
     [Authorize(Policy = Policies.Staff)]
     public async Task<ActionResult<CameraOverviewDto>> GetOverview(int id) => Ok(await _live.GetOverviewAsync(id));
 
+    // The camera's latest annotated picture (boxes already drawn), for the live monitoring grid. Kept one second
+    // and shared by everyone watching, so the grid costs the AI engine one picture per camera per second at most.
+    // <img src=".../api/Cameras/2/snapshot?access_token=...">
+    [HttpGet("{id:int}/snapshot")]
+    [Authorize(Policy = Policies.Staff)]
+    public async Task<IActionResult> Snapshot(int id, CancellationToken ct)
+    {
+        await _live.EnsureVisibleAsync(id);    // 404 for other departments, before asking the engine anything
+        var shot = await _snapshots.GetAsync(id, ct);
+        if (shot.Jpeg is null)
+            return Problem(statusCode: shot.Status, title: shot.Title, detail: shot.Detail);
+
+        Response.Headers.CacheControl = "private, max-age=1";
+        return File(shot.Jpeg, "image/jpeg");
+    }
+
     // Live view: relays the AI engine's annotated MJPEG stream (boxes + PASS/VIOLATION already drawn).
+    // The camera's own LiveStreamUrl if it has one, otherwise the engine's stream for it (AiEngine:Url).
     // The AI engine stays on the internal network; access is checked here (Manager/Agent, own department).
     // Use it directly as <img src=".../api/Cameras/2/live?access_token=...">.
     [HttpGet("{id:int}/live")]
@@ -55,7 +78,10 @@ public class CamerasController : ControllerBase
     public async Task Live(int id, CancellationToken ct)
     {
         var camera = await _cameras.GetByIdAsync(id);   // 404 / 403 for other departments
-        if (string.IsNullOrEmpty(camera.LiveStreamUrl))
+        var source = !string.IsNullOrEmpty(camera.LiveStreamUrl) ? camera.LiveStreamUrl
+            : _engine.IsConfigured ? _engine.CameraPath(id, "stream") + $"?fps={LiveStream.Fps}"
+            : null;
+        if (source is null)
         {
             await WriteProblemAsync(StatusCodes.Status404NotFound, "No live view", "This camera has no AI live stream configured.");
             return;
@@ -65,7 +91,7 @@ public class CamerasController : ControllerBase
         try
         {
             upstream = await _http.CreateClient(LiveStream.HttpClientName)
-                .GetAsync(camera.LiveStreamUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                .GetAsync(source, HttpCompletionOption.ResponseHeadersRead, ct);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {

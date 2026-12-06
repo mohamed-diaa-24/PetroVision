@@ -47,6 +47,8 @@ services:
       Email__Password: ${EMAIL_APP_PASSWORD:-}
       # A camera the AI engine stops reporting is shown Offline after this many seconds (0 = never).
       CameraHealth__OfflineAfterSeconds: ${CAMERA_OFFLINE_AFTER_SECONDS:-45}
+      # Live views and snapshots of every camera come from the AI engine (no per-camera setting)
+      AiEngine__Url: http://ai-engine:8000
     ports:
       - "5187:8080"
     volumes:

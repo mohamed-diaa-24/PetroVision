@@ -14,7 +14,7 @@ namespace PetroVision.API.IntegrationTests.Infrastructure;
 
 // The real API (same Program, middleware, auth, filters) on an in-memory SQLite database
 // filled with the demo seed data. One instance per test class (IClassFixture).
-public sealed class PetroVisionApiFactory : WebApplicationFactory<Program>
+public class PetroVisionApiFactory : WebApplicationFactory<Program>
 {
     public const string ApiKey = "integration-tests-api-key";
 
