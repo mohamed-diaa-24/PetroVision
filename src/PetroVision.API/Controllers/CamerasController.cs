@@ -12,13 +12,16 @@ namespace PetroVision.API.Controllers;
 public class CamerasController : ControllerBase
 {
     private readonly ICameraService _cameras;
+    private readonly ILiveMonitoringService _live;
     private readonly IStreamProbe _probe;
     private readonly IHttpClientFactory _http;
     private readonly ILogger<CamerasController> _logger;
 
-    public CamerasController(ICameraService cameras, IStreamProbe probe, IHttpClientFactory http, ILogger<CamerasController> logger)
+    public CamerasController(ICameraService cameras, ILiveMonitoringService live, IStreamProbe probe, IHttpClientFactory http,
+        ILogger<CamerasController> logger)
     {
         _cameras = cameras;
+        _live = live;
         _probe = probe;
         _http = http;
         _logger = logger;
@@ -31,6 +34,18 @@ public class CamerasController : ControllerBase
     [HttpGet("{id:int}")]
     [Authorize(Policy = Policies.Staff)]
     public async Task<ActionResult<CameraDto>> GetById(int id) => Ok(await _cameras.GetByIdAsync(id));
+
+    // Live monitoring grid: one page of the department's cameras with what needs attention on each, and how
+    // many cameras each filter tab holds. Filtered, counted and paged in the database.
+    [HttpGet("live")]
+    [Authorize(Policy = Policies.Staff)]
+    public async Task<ActionResult<LiveCameraPageDto>> GetLivePage([FromQuery] LiveCameraQueryDto query)
+        => Ok(await _live.GetPageAsync(query));
+
+    // One camera on the live monitoring screen: its tile data and its latest alerts and incidents.
+    [HttpGet("{id:int}/overview")]
+    [Authorize(Policy = Policies.Staff)]
+    public async Task<ActionResult<CameraOverviewDto>> GetOverview(int id) => Ok(await _live.GetOverviewAsync(id));
 
     // Live view: relays the AI engine's annotated MJPEG stream (boxes + PASS/VIOLATION already drawn).
     // The AI engine stays on the internal network; access is checked here (Manager/Agent, own department).

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PetroVision.BLL.DTOs;
 using PetroVision.DAL.Entities;
+using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.Mapping;
 
@@ -48,5 +49,35 @@ public static class EventMapping
         Handler = i.Handler?.FullName,
         CreatedAt = i.CreatedAt,
         ClosedAt = i.ClosedAt
+    };
+
+    // Alerts and incidents as one list of events (dashboard, live monitoring). The camera must be loaded.
+    public static EventDto ToEvent(this Alert a) => new()
+    {
+        Id = a.Id,
+        Kind = "Alert",
+        Title = a.Type switch
+        {
+            DetectionType.PPE => "PPE missing",
+            DetectionType.Smoke => "Smoke detected",
+            _ => $"{a.Type} alert"
+        },
+        Description = $"{a.Camera.Name} · {a.Camera.Location}",
+        Level = a.Level.ToString().ToUpperInvariant(),
+        Status = a.Status.ToString(),
+        CameraId = a.CameraId,
+        Time = a.CreatedAt
+    };
+
+    public static EventDto ToEvent(this Incident i) => new()
+    {
+        Id = i.Id,
+        Kind = "Incident",
+        Title = i.Type == IncidentType.Other ? "Incident reported" : $"{i.Type} detected",
+        Description = $"{i.Camera.Name} · {i.Camera.Location}",
+        Level = "INCIDENT",
+        Status = i.Status.ToString(),
+        CameraId = i.CameraId,
+        Time = i.CreatedAt
     };
 }

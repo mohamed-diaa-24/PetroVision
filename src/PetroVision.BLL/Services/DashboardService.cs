@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Mapping;
 using PetroVision.BLL.Rules;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
@@ -88,7 +89,7 @@ public class DashboardService : IDashboardService
                 High = CountOf(AlertLevel.High)
             },
             OpenIncidents = openIncidents,
-            ActiveIncident = activeIncident is null ? null : ToEvent(activeIncident),
+            ActiveIncident = activeIncident is null ? null : activeIncident.ToEvent(),
             CamerasOnline = cameras.Count(c => c.Health == CameraHealth.Online),
             CamerasTotal = cameras.Count,
             ModelsRunning = modelTypes.Count,
@@ -128,8 +129,8 @@ public class DashboardService : IDashboardService
             .Take(LatestCount)
             .ToListAsync();
 
-        return alerts.Select(ToEvent)
-            .Concat(incidents.Select(ToEvent))
+        return alerts.Select(EventMapping.ToEvent)
+            .Concat(incidents.Select(EventMapping.ToEvent))
             .OrderByDescending(e => e.Time)
             .Take(LatestCount)
             .ToList();
@@ -155,35 +156,6 @@ public class DashboardService : IDashboardService
             CameraRequesters = cameraRequests.Distinct().Take(3).ToList()
         };
     }
-
-    private static EventDto ToEvent(Alert a) => new()
-    {
-        Id = a.Id,
-        Kind = "Alert",
-        Title = a.Type switch
-        {
-            DetectionType.PPE => "PPE missing",
-            DetectionType.Smoke => "Smoke detected",
-            _ => $"{a.Type} alert"
-        },
-        Description = $"{a.Camera.Name} · {a.Camera.Location}",
-        Level = a.Level.ToString().ToUpperInvariant(),
-        Status = a.Status.ToString(),
-        CameraId = a.CameraId,
-        Time = a.CreatedAt
-    };
-
-    private static EventDto ToEvent(Incident i) => new()
-    {
-        Id = i.Id,
-        Kind = "Incident",
-        Title = i.Type == IncidentType.Other ? "Incident reported" : $"{i.Type} detected",
-        Description = $"{i.Camera.Name} · {i.Camera.Location}",
-        Level = "INCIDENT",
-        Status = i.Status.ToString(),
-        CameraId = i.CameraId,
-        Time = i.CreatedAt
-    };
 
     // ---------- Owner ----------
     public async Task<OwnerDashboardDto> GetOwnerAsync()

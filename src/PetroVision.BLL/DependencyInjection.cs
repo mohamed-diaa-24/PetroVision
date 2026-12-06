@@ -17,6 +17,7 @@ public static class DependencyInjection
 
         services.AddDataAccess(connectionString);
         services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));
+        services.Configure<AiEngineSettings>(configuration.GetSection(AiEngineSettings.SectionName));
 
         // Every "now" in the business layer comes from here, so tests can use a FakeTimeProvider.
         services.TryAddSingleton(TimeProvider.System);
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICameraService, CameraService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<ILiveMonitoringService, LiveMonitoringService>();
         services.AddScoped<IAlertService, AlertService>();
         services.AddScoped<IIncidentService, IncidentService>();
         services.AddScoped<IDetectionService, DetectionService>();
