@@ -141,4 +141,36 @@ public sealed class TeamPermissionsTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task The_agent_profile_has_the_department_and_the_incidents_handled()
+    {
+        var (factory, manager) = await StartAsync();
+        using var _ = factory;
+        var id = (await AgentsAsync(manager))["Ahmed S."].GetProperty("id").GetInt32();
+
+        var profile = await manager.GetFromJsonAsync<JsonElement>($"/api/Agents/{id}");
+
+        Assert.Equal("Unit 1", profile.GetProperty("department").GetString());
+        Assert.True(profile.GetProperty("handledIncidents").GetInt32() >= 0);
+        Assert.Equal(["ReassignIncidents", "PostAnnouncements"], Permissions(profile));
+    }
+
+    [Fact]
+    public async Task A_sign_up_request_opens_for_its_own_manager_only()
+    {
+        var (factory, manager) = await StartAsync();
+        using var _ = factory;
+        var pending = await manager.GetFromJsonAsync<List<JsonElement>>("/api/SignupRequests");
+        var khaled = pending!.Single(r => r.GetProperty("fullName").GetString() == "Khaled R.");
+        var userId = khaled.GetProperty("userId").GetInt32();
+
+        var request = await manager.GetFromJsonAsync<JsonElement>($"/api/SignupRequests/{userId}");
+        Assert.Equal(1, request.GetProperty("attempt").GetInt32());
+        Assert.Equal(3, request.GetProperty("maxAttempts").GetInt32());
+
+        var owner = factory.CreateClient();
+        owner.WithToken(await owner.LoginAsync(DemoUsers.Owner));
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/SignupRequests/{userId}")).StatusCode);   // the owner reviews managers
+    }
 }
