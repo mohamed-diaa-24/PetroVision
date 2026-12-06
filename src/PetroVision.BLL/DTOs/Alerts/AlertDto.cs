@@ -19,4 +19,5 @@ public class AlertDto
     public string? HandledBy { get; set; }
     public DateTime? HandledAt { get; set; }
     public DismissReason? DismissReason { get; set; }
+    public int? IncidentId { get; set; }
 }

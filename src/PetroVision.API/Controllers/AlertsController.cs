@@ -21,6 +21,10 @@ public class AlertsController : ControllerBase
         [FromQuery] AlertStatus? status, [FromQuery] AlertLevel? level, [FromQuery] int? cameraId)
         => Ok(await _alerts.GetAllAsync(status, level, cameraId));
 
+    [HttpGet("page")]
+    public async Task<ActionResult<AlertPageDto>> GetPage([FromQuery] AlertQueryDto query, CancellationToken ct)
+        => Ok(await _alerts.GetPageAsync(query, ct));
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<AlertDto>> GetById(int id) => Ok(await _alerts.GetByIdAsync(id));
 
