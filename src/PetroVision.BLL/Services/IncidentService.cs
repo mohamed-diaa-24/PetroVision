@@ -49,15 +49,30 @@ public class IncidentService : IIncidentService
         => await Scoped(forWrite: true).FirstOrDefaultAsync(i => i.Id == id)
            ?? throw new NotFoundException("Incident not found.");
 
-    public async Task<List<IncidentDto>> GetAllAsync(IncidentStatus? status, IncidentType? type)
+    private IOrderedQueryable<Incident> Filtered(IncidentStatus? status, IncidentType? type)
     {
-        IQueryable<Incident> query = Scoped().AsNoTracking().WithDetails();
+        var query = Scoped().AsNoTracking();
 
         if (status.HasValue) query = query.Where(i => i.Status == status.Value);
         if (type.HasValue) query = query.Where(i => i.Type == type.Value);
 
-        var incidents = await query.OrderByDescending(i => i.CreatedAt).ToListAsync();
+        return query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id);
+    }
+
+    public async Task<List<IncidentDto>> GetAllAsync(IncidentStatus? status, IncidentType? type)
+    {
+        var incidents = await Filtered(status, type).WithDetails().ToListAsync();
         return incidents.Select(i => i.ToDto()).ToList();
+    }
+
+    public async Task<IncidentPageDto> GetPageAsync(IncidentQueryDto query, CancellationToken ct)
+    {
+        var filtered = Filtered(query.Status, query.Type);
+        var count = await filtered.CountAsync(ct);
+        var pages = (int)Math.Ceiling((double)count / query.PageSize);
+        var page = Math.Min(query.Page, Math.Max(1, pages));
+        var rows = await filtered.Skip((page - 1) * query.PageSize).Take(query.PageSize).WithDetails().ToListAsync(ct);
+        return new IncidentPageDto(rows.Select(i => i.ToDto()).ToList(), page, query.PageSize, count, pages);
     }
 
     public async Task<IncidentDto> GetByIdAsync(int id)
@@ -99,6 +114,8 @@ public class IncidentService : IIncidentService
             CreatedAt = UtcNow
         };
 
+        // The audit item includes the database-generated incident id.
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         _db.Incidents.Add(incident);
         await _db.SaveChangesAsync();
 
@@ -107,6 +124,7 @@ public class IncidentService : IIncidentService
         await _db.SaveChangesAsync();
 
         var result = await GetByIdAsync(incident.Id);
+        await transaction.CommitAsync();
         await _events.TryNotifyAsync(_logger, "IncidentCreated", n => n.IncidentCreatedAsync(departmentId, result));
         return result;
     }
@@ -121,9 +139,7 @@ public class IncidentService : IIncidentService
         incident.Status = IncidentStatus.Acknowledged;
         incident.HandlerId = _user.UserId;
 
-        _audit.Add(AuditAction.IncidentAcknowledged, nameof(Incident), incident.Id, $"Incident #{incident.Id}");
-        await _db.SaveChangesAsync();
-        return await UpdatedAsync(id);
+        return await SaveUpdateAsync(incident, AuditAction.IncidentAcknowledged);
     }
 
     public async Task<IncidentDto> CloseAsync(int id, string note)
@@ -137,13 +153,12 @@ public class IncidentService : IIncidentService
             throw new ConflictException("This incident is already closed.");
 
         incident.Status = IncidentStatus.Closed;
+        incident.ReportNote = incident.Note;
         incident.Note = note.Trim();
         incident.ClosedAt = UtcNow;
         incident.HandlerId ??= _user.UserId;
 
-        _audit.Add(AuditAction.IncidentClosed, nameof(Incident), incident.Id, $"Incident #{incident.Id}", incident.Note);
-        await _db.SaveChangesAsync();
-        return await UpdatedAsync(id);
+        return await SaveUpdateAsync(incident, AuditAction.IncidentClosed, incident.Note);
     }
 
     public async Task<IncidentDto> ReassignAsync(int id, int assigneeId)
@@ -153,6 +168,8 @@ public class IncidentService : IIncidentService
 
         if (incident.Status == IncidentStatus.Closed)
             throw new ConflictException("Closed incidents cannot be reassigned.");
+        if (incident.Status == IncidentStatus.Acknowledged && incident.HandlerId == assigneeId)
+            throw new ConflictException("This person is already handling the incident.");
 
         var assignee = await _db.Users.FirstOrDefaultAsync(u => u.Id == assigneeId
             && u.DepartmentId == departmentId
@@ -163,16 +180,27 @@ public class IncidentService : IIncidentService
         incident.HandlerId = assignee.Id;
         incident.Status = IncidentStatus.Acknowledged;
 
-        _audit.Add(AuditAction.IncidentReassigned, nameof(Incident), incident.Id, $"Incident #{incident.Id}",
-            $"Assigned to {assignee.FullName}");
-        await _db.SaveChangesAsync();
-        return await UpdatedAsync(id);
+        return await SaveUpdateAsync(incident, AuditAction.IncidentReassigned, $"Assigned to {assignee.FullName}");
     }
 
-    // Reloads the incident after a saved change and pushes IncidentUpdated (department + owners).
-    private async Task<IncidentDto> UpdatedAsync(int id)
+    private async Task<IncidentDto> SaveUpdateAsync(Incident incident, AuditAction action, string? details = null)
     {
-        var result = await GetByIdAsync(id);
+        _audit.Add(action, nameof(Incident), incident.Id, $"Incident #{incident.Id}", details);
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            // EF commits the incident and its audit entry in the same transaction.
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("Another operator updated this incident. Review its current status and try again.");
+        }
+
+        var result = await GetByIdAsync(incident.Id);
+        result.ChangedById = _user.UserId;
+        result.Change = action;
+        await transaction.CommitAsync();
         await _events.TryNotifyAsync(_logger, "IncidentUpdated", n => n.IncidentUpdatedAsync(DepartmentId, result));
         return result;
     }

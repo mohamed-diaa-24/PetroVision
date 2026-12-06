@@ -40,6 +40,7 @@ public static class EventMapping
         Confidence = i.Confidence,
         EvidenceUrl = i.EvidenceUrl,
         Note = i.Note,
+        ReportNote = i.Status == IncidentStatus.Closed ? i.ReportNote : i.Note,
         SourceAlertId = i.SourceAlertId,
         CameraId = i.CameraId,
         CameraName = i.Camera.Name,

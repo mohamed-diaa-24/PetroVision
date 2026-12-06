@@ -102,7 +102,7 @@ which accounts exist; the user can ask for a new code after a minute.
 | Cameras | `GET`, `GET {id}`, `GET {id}/live` (AI live view), `POST`, `PUT {id}`, `PUT {id}/models`, `PATCH {id}/mute`, `DELETE {id}` (soft), `POST test-connection` | Staff, ManageCameras, EditModelSettings |
 | Camera requests | `POST`, `GET mine`, `GET {id}`, `GET ?status=`, `POST {id}/approve`, `POST {id}/reject` | Staff / Manager |
 | Alerts | `GET`, `GET {id}`, `POST {id}/acknowledge`, `POST {id}/dismiss`, `POST {id}/escalate` | Staff |
-| Incidents | `GET`, `GET {id}`, `GET assignees`, `POST`, `POST {id}/acknowledge`, `POST {id}/close`, `POST {id}/reassign` | Staff (Owner read-only) |
+| Incidents | `GET`, `GET page`, `GET {id}`, `GET assignees`, `POST`, `POST {id}/acknowledge`, `POST {id}/close`, `POST {id}/reassign` | Staff (Owner read-only) |
 | Sign-up requests | `GET`, `GET {userId}`, `POST {userId}/approve`, `POST {userId}/reject` (both email the person; a rejected person may send the request again, 3 requests in total) | Manager (agents) / Owner (managers) |
 | Agents | `GET`, `GET {id}`, `POST`, `PUT {id}/permissions`, `PUT permissions` (several agents in one save), `POST {id}/end-service`, `POST {id}/reactivate` | Manager |
 | Activity | `GET mine`, `GET team` | signed in / Manager, Owner, ViewTeamLogs |
