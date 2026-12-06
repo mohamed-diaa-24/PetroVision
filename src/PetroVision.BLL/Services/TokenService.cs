@@ -11,6 +11,13 @@ namespace PetroVision.BLL.Services;
 
 public class TokenService : ITokenService
 {
+    public const string ScopeClaim = "scope";
+    public const string MediaScope = "media";
+    public static readonly TimeSpan MediaTokenLifetime = TimeSpan.FromMinutes(10);
+
+    // What a media token keeps from the user's token: who, which rights, and the stamp (so it dies with the session).
+    private static readonly HashSet<string> MediaClaimTypes = ["sub", "name", "role", "department", "permission", "stamp"];
+
     private readonly JwtSettings _settings;
     private readonly TimeProvider _time;
 
@@ -38,9 +45,23 @@ public class TokenService : ITokenService
 
         claims.AddRange(user.Permissions.Select(p => new Claim("permission", p.Permission.ToString())));
 
+        return Write(claims, UtcNow.AddMinutes(_settings.ExpiryMinutes));
+    }
+
+    public (string Token, DateTime ExpiresAt) CreateMediaToken(ClaimsPrincipal user)
+    {
+        var claims = user.Claims
+            .Where(c => MediaClaimTypes.Contains(c.Type))
+            .Select(c => new Claim(c.Type, c.Value))
+            .Append(new Claim(ScopeClaim, MediaScope))
+            .ToList();
+        return Write(claims, UtcNow.Add(MediaTokenLifetime));
+    }
+
+    private (string Token, DateTime ExpiresAt) Write(List<Claim> claims, DateTime expires)
+    {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Key));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var expires = UtcNow.AddMinutes(_settings.ExpiryMinutes);
 
         var token = new JwtSecurityToken(
             issuer: _settings.Issuer,

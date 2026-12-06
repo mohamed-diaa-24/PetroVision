@@ -12,8 +12,13 @@ namespace PetroVision.API.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _auth;
+    private readonly ITokenService _tokens;
 
-    public AuthController(IAuthService auth) => _auth = auth;
+    public AuthController(IAuthService auth, ITokenService tokens)
+    {
+        _auth = auth;
+        _tokens = tokens;
+    }
 
     [HttpPost("login")]
     [EnableRateLimiting(RateLimits.Auth)]
@@ -49,6 +54,16 @@ public class AuthController : ControllerBase
     [HttpPost("change-password")]
     public async Task<ActionResult<LoginResponseDto>> ChangePassword(ChangePasswordDto dto)
         => Ok(await _auth.ChangePasswordAsync(CurrentUserId(), dto));
+
+    // A 10-minute token for <img src> / video URLs (snapshots, live views, evidence). The web app puts this one in
+    // URLs, never the session token, so a URL copied into a log or the browser history opens nothing else.
+    [Authorize]
+    [HttpPost("media-token")]
+    public ActionResult<MediaTokenDto> MediaToken()
+    {
+        var (token, expiresAt) = _tokens.CreateMediaToken(User);
+        return Ok(new MediaTokenDto { Token = token, ExpiresAt = expiresAt });
+    }
 
     private int CurrentUserId() => int.Parse(User.FindFirst("sub")!.Value);
 }

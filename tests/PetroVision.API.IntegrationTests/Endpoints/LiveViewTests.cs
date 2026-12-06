@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -127,5 +129,27 @@ public sealed class LiveViewTests : IClassFixture<EngineApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.StartsWith("multipart/x-mixed-replace", response.Content.Headers.ContentType?.ToString());
         Assert.Equal(1, EngineCalls($"/cameras/{id}/stream?fps={LiveStream.Fps}"));
+    }
+
+    [Fact]
+    public async Task A_media_token_opens_pictures_and_video_and_nothing_else()
+    {
+        var (manager, id) = await ManagerWithCameraAsync("Cam 1");
+        _factory.Engine.Cameras.Add(id);
+
+        var issued = await manager.PostAsync("/api/Auth/media-token", null);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        var body = await issued.Content.ReadFromJsonAsync<JsonElement>();
+        var token = body.GetProperty("token").GetString()!;
+        var lifetime = body.GetProperty("expiresAt").GetDateTime().ToUniversalTime() - DateTime.UtcNow;
+        Assert.InRange(lifetime.TotalMinutes, 8, 11);
+
+        var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/Cameras/{id}/snapshot?access_token={token}")).StatusCode);
+
+        // Not the rest of the API, not even through the header, and it cannot mint itself a longer life.
+        var withMedia = _factory.CreateClient().WithToken(token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await withMedia.GetAsync("/api/Cameras")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await withMedia.PostAsync("/api/Auth/media-token", null)).StatusCode);
     }
 }

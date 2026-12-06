@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Services;
 using PetroVision.BLL.Settings;
 
 namespace PetroVision.API.Extensions;
@@ -61,6 +62,14 @@ public static class JwtAuthenticationExtensions
 
         OnTokenValidated = async ctx =>
         {
+            // A media token opens pictures and video only (TokenService.CreateMediaToken).
+            if (ctx.Principal?.FindFirst(TokenService.ScopeClaim)?.Value == TokenService.MediaScope
+                && !QueryTokenPaths.IsMedia(ctx.HttpContext.Request.Path))
+            {
+                ctx.Fail("This token only opens pictures and video.");
+                return;
+            }
+
             var validator = ctx.HttpContext.RequestServices.GetRequiredService<ISessionValidator>();
             var sub = ctx.Principal?.FindFirst("sub")?.Value;
             var stamp = ctx.Principal?.FindFirst("stamp")?.Value;
