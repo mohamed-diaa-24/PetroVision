@@ -10,6 +10,7 @@ public class IncidentConfiguration : IEntityTypeConfiguration<Incident>
     {
         b.Property(x => x.EvidenceUrl).HasMaxLength(500);
         b.Property(x => x.Note).HasMaxLength(1000);
+        b.Property(x => x.ReportNote).HasMaxLength(1000);
         b.Property(x => x.Status).IsConcurrencyToken();
         b.Property(x => x.HandlerId).IsConcurrencyToken();
 

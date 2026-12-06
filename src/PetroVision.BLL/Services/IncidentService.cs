@@ -151,6 +151,7 @@ public class IncidentService : IIncidentService
             throw new ConflictException("This incident is already closed.");
 
         incident.Status = IncidentStatus.Closed;
+        incident.ReportNote = incident.Note;
         incident.Note = note.Trim();
         incident.ClosedAt = UtcNow;
         incident.HandlerId ??= _user.UserId;

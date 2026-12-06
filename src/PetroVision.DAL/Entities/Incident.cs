@@ -10,6 +10,8 @@ public class Incident
     public double Confidence { get; set; }
     public string? EvidenceUrl { get; set; }
     public string? Note { get; set; }
+    // On close, retain the original report separately from the resolution in Note.
+    public string? ReportNote { get; set; }
     public int? SourceAlertId { get; set; }
     public int CameraId { get; set; }
     public int? HandlerId { get; set; }

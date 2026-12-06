@@ -34,6 +34,7 @@ public sealed class IncidentRegisterTests(PetroVisionApiFactory factory) : IClas
         Assert.Equal(IncidentStatus.Closed, (await closed.ReadAsync<IncidentDto>()).Status);
         var final = await owner.GetFromJsonAsync<IncidentDto>(path, HttpClientExtensions.Json);
         Assert.Equal("Area checked", final!.Note);
+        Assert.Equal("Operator report", final.ReportNote);
         Assert.NotNull(final.ClosedAt);
         var after = await manager.GetFromJsonAsync<IncidentPageDto>("/api/Incidents/page?status=Active&type=Other", HttpClientExtensions.Json);
         Assert.DoesNotContain(after!.Items, row => row.Id == incident.Id);

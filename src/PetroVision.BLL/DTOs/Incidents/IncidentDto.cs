@@ -10,6 +10,7 @@ public class IncidentDto
     public double Confidence { get; set; }
     public string? EvidenceUrl { get; set; }
     public string? Note { get; set; }
+    public string? ReportNote { get; set; }
     public int? SourceAlertId { get; set; }
     public int CameraId { get; set; }
     public string CameraName { get; set; } = string.Empty;
