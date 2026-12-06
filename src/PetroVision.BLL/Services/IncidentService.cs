@@ -114,6 +114,8 @@ public class IncidentService : IIncidentService
             CreatedAt = UtcNow
         };
 
+        // The audit item includes the database-generated incident id.
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         _db.Incidents.Add(incident);
         await _db.SaveChangesAsync();
 
@@ -122,6 +124,7 @@ public class IncidentService : IIncidentService
         await _db.SaveChangesAsync();
 
         var result = await GetByIdAsync(incident.Id);
+        await transaction.CommitAsync();
         await _events.TryNotifyAsync(_logger, "IncidentCreated", n => n.IncidentCreatedAsync(departmentId, result));
         return result;
     }
@@ -165,6 +168,8 @@ public class IncidentService : IIncidentService
 
         if (incident.Status == IncidentStatus.Closed)
             throw new ConflictException("Closed incidents cannot be reassigned.");
+        if (incident.Status == IncidentStatus.Acknowledged && incident.HandlerId == assigneeId)
+            throw new ConflictException("This person is already handling the incident.");
 
         var assignee = await _db.Users.FirstOrDefaultAsync(u => u.Id == assigneeId
             && u.DepartmentId == departmentId
@@ -181,6 +186,7 @@ public class IncidentService : IIncidentService
     private async Task<IncidentDto> SaveUpdateAsync(Incident incident, AuditAction action, string? details = null)
     {
         _audit.Add(action, nameof(Incident), incident.Id, $"Incident #{incident.Id}", details);
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
             // EF commits the incident and its audit entry in the same transaction.
@@ -194,6 +200,7 @@ public class IncidentService : IIncidentService
         var result = await GetByIdAsync(incident.Id);
         result.ChangedById = _user.UserId;
         result.Change = action;
+        await transaction.CommitAsync();
         await _events.TryNotifyAsync(_logger, "IncidentUpdated", n => n.IncidentUpdatedAsync(DepartmentId, result));
         return result;
     }
