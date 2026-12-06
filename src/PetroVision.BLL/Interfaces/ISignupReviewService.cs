@@ -7,6 +7,7 @@ namespace PetroVision.BLL.Interfaces;
 public interface ISignupReviewService
 {
     Task<List<SignupRequestItemDto>> GetPendingAsync();
+    Task<SignupRequestItemDto> GetByIdAsync(int userId);
     Task<SignupRequestItemDto> ApproveAsync(int userId, List<PermissionType> permissions);
     Task<SignupRequestItemDto> RejectAsync(int userId, string reason);
 }

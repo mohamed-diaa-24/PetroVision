@@ -42,6 +42,9 @@ public class SignalREventNotifier : IEventNotifier
         => SendAsync(EventNames.CamerasChanged, new CamerasChangedPayload(action, cameraId, camera),
             EventGroups.Department(departmentId));
 
+    public Task TeamRequestsChangedAsync(int departmentId, string kind)
+        => SendAsync(EventNames.TeamRequestsChanged, new TeamRequestsChangedPayload(kind), EventGroups.Department(departmentId));
+
     private async Task SendAsync(string eventName, object payload, params string[] groups)
     {
         try

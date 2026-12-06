@@ -24,4 +24,22 @@ public sealed class EmailTemplatesTests
         Assert.DoesNotContain("<script>", email.HtmlBody);
         Assert.Contains("&lt;script&gt;", email.HtmlBody);
     }
+
+    [Fact]
+    public void A_rejection_email_carries_the_managers_reason_html_encoded()
+    {
+        var email = EmailTemplates.SignupRejected("nour@petrovision.test", "Nour A.", "<b>ID</b> does not match", attemptsLeft: 1);
+
+        Assert.Contains("<b>ID</b> does not match", email.TextBody);
+        Assert.Contains("&lt;b&gt;ID&lt;/b&gt; does not match", email.HtmlBody);
+        Assert.Contains("once more", email.TextBody);
+    }
+
+    [Fact]
+    public void An_approval_email_names_the_role_and_the_department()
+    {
+        var email = EmailTemplates.SignupApproved("nour@petrovision.test", "Nour A.", "Agent", "Unit 1");
+
+        Assert.Contains("Agent account in Unit 1 is active", email.TextBody);
+    }
 }

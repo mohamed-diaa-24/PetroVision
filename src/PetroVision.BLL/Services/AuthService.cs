@@ -5,6 +5,7 @@ using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Email;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Rules;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -23,12 +24,14 @@ public class AuthService : IAuthService
     private readonly IEmailSender _email;
     private readonly TimeProvider _time;
     private readonly ILogger<AuthService> _logger;
+    private readonly IEventNotifier _events;
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
     public AuthService(PetroVisionDbContext db, ITokenService tokens, IAuditLogger audit, IEmailSender email, TimeProvider time,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger, IEventNotifier events)
     {
+        _events = events;
         _db = db;
         _tokens = tokens;
         _audit = audit;
@@ -51,9 +54,12 @@ public class AuthService : IAuthService
                     ? "Your account is awaiting the owner's approval."
                     : "Your account is awaiting your manager's approval.");
             case UserStatus.Rejected:
-                throw new ForbiddenException(string.IsNullOrEmpty(user.StatusReason)
-                    ? "Your sign-up request was rejected."
-                    : $"Your sign-up request was rejected: {user.StatusReason}");
+                var left = SignupRules.MaxAttempts - user.SignupAttempts;
+                throw new ForbiddenException(
+                    (string.IsNullOrEmpty(user.StatusReason)
+                        ? "Your sign-up request was rejected."
+                        : $"Your sign-up request was rejected: {user.StatusReason}")
+                    + (left > 0 ? $" You can send a new request from Sign up ({left} left)." : ""));
             case UserStatus.Expired:
                 throw new ForbiddenException("Your account has expired. Please contact your manager.");
         }
@@ -75,25 +81,45 @@ public class AuthService : IAuthService
         if (!await _db.Departments.AnyAsync(d => d.Id == request.DepartmentId))
             throw new BadRequestException("Department not found.");
 
-        if (await _db.Users.AnyAsync(u => u.Email == email))
+        // A rejected request may be sent again from the same email (SignupRules.MaxAttempts in total).
+        // Any other account with this email is a real conflict.
+        var previous = await _db.Users.Include(u => u.Permissions).FirstOrDefaultAsync(u => u.Email == email);
+        if (previous is not null && previous.Status != UserStatus.Rejected)
             throw new ConflictException("This email is already registered.");
 
-        if (await _db.Users.AnyAsync(u => u.EmployeeCode == code))
+        if (previous is not null && previous.SignupAttempts >= SignupRules.MaxAttempts)
+            throw new ConflictException(
+                $"This email was rejected {SignupRules.MaxAttempts} times and cannot send another request. Please contact your department manager.");
+
+        if (await _db.Users.AnyAsync(u => u.EmployeeCode == code && (previous == null || u.Id != previous.Id)))
             throw new ConflictException("This employee code is already registered.");
 
-        _db.Users.Add(new User
+        var user = previous ?? new User();
+        user.FullName = request.FullName.Trim();
+        user.EmployeeCode = code;
+        user.Email = email;
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+        user.Role = request.Role;
+        user.Status = UserStatus.Pending;
+        user.StatusReason = null;
+        user.DepartmentId = request.DepartmentId;
+        user.CreatedAt = UtcNow;   // "Applied": the reviewer sees when this request was sent
+
+        if (previous is null)
         {
-            FullName = request.FullName.Trim(),
-            EmployeeCode = code,
-            Email = email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            Role = request.Role,
-            Status = UserStatus.Pending,
-            DepartmentId = request.DepartmentId,
-            CreatedAt = UtcNow
-        });
+            _db.Users.Add(user);
+        }
+        else
+        {
+            user.SignupAttempts++;
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            _db.AgentPermissions.RemoveRange(user.Permissions);
+        }
 
         await _db.SaveChangesAsync();
+
+        if (user.DepartmentId is int departmentId && user.Role == UserRole.Agent)
+            await _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(departmentId, "signup"));
 
         return new MessageResponseDto
         {

@@ -9,4 +9,5 @@ public static class EventNames
     public const string IncidentUpdated = "IncidentUpdated";
     public const string CameraStatusChanged = "CameraStatusChanged";
     public const string CamerasChanged = "CamerasChanged";
+    public const string TeamRequestsChanged = "TeamRequestsChanged";
 }

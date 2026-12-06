@@ -20,6 +20,8 @@ public sealed class RecordingEventNotifier : IEventNotifier
     public Task CamerasChangedAsync(int departmentId, string action, int cameraId, CameraDto? camera)
         => Record(nameof(CamerasChangedAsync));
 
+    public Task TeamRequestsChangedAsync(int departmentId, string kind) => Record(nameof(TeamRequestsChangedAsync));
+
     private Task Record(string name)
     {
         Events.Add(name);

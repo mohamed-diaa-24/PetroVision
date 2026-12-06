@@ -1,4 +1,4 @@
-using PetroVision.DAL.Enums;
+﻿using PetroVision.DAL.Enums;
 
 namespace PetroVision.DAL.Entities;
 
@@ -12,6 +12,7 @@ public class User
     public UserRole Role { get; set; }
     public UserStatus Status { get; set; } = UserStatus.Pending;
     public string? StatusReason { get; set; }   // e.g. why a sign-up request was rejected
+    public int SignupAttempts { get; set; } = 1; // a rejected person may send the request again, up to SignupRules.MaxAttempts
     public bool MustChangePassword { get; set; } // set for accounts created with a temporary password
 
     // Forgot password: hashed 6-digit code sent by email

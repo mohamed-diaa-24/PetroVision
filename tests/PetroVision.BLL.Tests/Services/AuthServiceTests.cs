@@ -26,7 +26,7 @@ public sealed class AuthServiceTests : IDisposable
         await using var db = _database.CreateContext();
         var tokens = new TokenService(Options.Create(new JwtSettings { Key = new string('k', 48), ExpiryMinutes = 60 }), _time);
         var audit = new AuditLogger(db, FakeCurrentUser.Anonymous, _time);
-        return await action(new AuthService(db, tokens, audit, _email, _time, NullLogger<AuthService>.Instance));
+        return await action(new AuthService(db, tokens, audit, _email, _time, NullLogger<AuthService>.Instance, new RecordingEventNotifier()));
     }
 
     private async Task<User> UserAsync(UserStatus status = UserStatus.Active, UserRole role = UserRole.Agent)

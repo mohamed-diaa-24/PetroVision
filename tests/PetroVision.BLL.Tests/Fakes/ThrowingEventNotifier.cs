@@ -15,4 +15,5 @@ public sealed class ThrowingEventNotifier : IEventNotifier
     public Task IncidentUpdatedAsync(int departmentId, IncidentDto incident) => Fail();
     public Task CameraStatusChangedAsync(int departmentId, int cameraId, CameraHealth health, DateTime? lastSeenAt) => Fail();
     public Task CamerasChangedAsync(int departmentId, string action, int cameraId, CameraDto? camera) => Fail();
+    public Task TeamRequestsChangedAsync(int departmentId, string kind) => Fail();
 }

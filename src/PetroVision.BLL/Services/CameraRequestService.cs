@@ -108,6 +108,7 @@ public class CameraRequestService : ICameraRequestService
             $"{request.Type} camera · {request.Name}", request.Reason);
         await _db.SaveChangesAsync();
 
+        await RequestsChangedAsync(departmentId);
         return await GetByIdAsync(request.Id);
     }
 
@@ -223,6 +224,7 @@ public class CameraRequestService : ICameraRequestService
         await _events.TryNotifyAsync(_logger, "CamerasChanged", n => n.CamerasChangedAsync(
             changedCamera.DepartmentId, cameraAction, changedCamera.Id,
             cameraAction == CameraChangeActions.Deleted ? null : changedCamera.ToDto(UtcNow)));   // redacted: goes to everyone
+        await RequestsChangedAsync(request.DepartmentId);
 
         return await GetByIdAsync(id);
     }
@@ -237,10 +239,14 @@ public class CameraRequestService : ICameraRequestService
             $"{request.Type} camera · {request.Name}", note);
         await _db.SaveChangesAsync();
 
+        await RequestsChangedAsync(request.DepartmentId);
         return await GetByIdAsync(id);
     }
 
     // ---------- helpers ----------
+    private Task RequestsChangedAsync(int departmentId)
+        => _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(departmentId, "camera"));
+
     private async Task<CameraRequest> LoadPendingAsync(int id)
     {
         var departmentId = DepartmentId;

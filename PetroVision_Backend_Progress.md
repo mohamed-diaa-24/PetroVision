@@ -38,6 +38,7 @@ On connect the hub puts the connection in one group, from the token claims:
 | `IncidentUpdated` | incident acknowledged, closed or reassigned | `IncidentDto` | `dept-{id}` + `owners` |
 | `CameraStatusChanged` | camera health really changes (detection or heartbeat), e.g. Offline -> Online | `{ cameraId, health, lastSeenAt }` | `dept-{id}` |
 | `CamerasChanged` | camera created, edited, models changed, muted/unmuted, deleted, or changed by an approved camera request | `{ action, cameraId, camera }`, action = `created` / `updated` / `deleted`, `camera` is `null` on delete | `dept-{id}` |
+| `TeamRequestsChanged` | an agent sign-up request was sent, approved or rejected; a camera request was sent, approved or rejected | `{ kind }`, kind = `signup` / `camera` (no personal data: reload the counters) | `dept-{id}` |
 
 The Owner never receives alert or camera events (read-only, incidents only).
 

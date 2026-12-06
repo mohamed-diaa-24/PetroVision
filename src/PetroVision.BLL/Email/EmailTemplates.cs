@@ -54,6 +54,65 @@ public static class EmailTemplates
             Layout(title: "Reset your password", preheader: $"Your reset code is {code}. It expires in {minutes} minutes.", body));
     }
 
+    public static EmailMessage SignupApproved(string to, string fullName, string role, string? department)
+    {
+        var where = string.IsNullOrWhiteSpace(department) ? "" : $" in {department}";
+        var name = WebUtility.HtmlEncode(fullName);
+        var whereHtml = WebUtility.HtmlEncode(where);
+
+        var text = new StringBuilder()
+            .AppendLine($"Hello {fullName},")
+            .AppendLine()
+            .AppendLine($"Your PetroVision 360 sign-up request was approved. Your {role} account{where} is active.")
+            .AppendLine()
+            .AppendLine("Sign in with your email or employee ID and the password you chose when you signed up.")
+            .ToString();
+
+        var body = $"""
+            {Heading("Your account is ready")}
+            {Paragraph($"Hello {name},")}
+            {Paragraph($"Your sign-up request was approved. Your <strong style=\"color:{Ink};\">{WebUtility.HtmlEncode(role)}</strong> account{whereHtml} is active.")}
+            {Paragraph("Sign in with your email or employee ID and the password you chose when you signed up.")}
+            """;
+
+        return new EmailMessage(to, "Your PetroVision 360 account is ready", text,
+            Layout(title: "Your account is ready", preheader: "Your sign-up request was approved.", body));
+    }
+
+    // attemptsLeft: how many more requests this person may send (0 = none).
+    public static EmailMessage SignupRejected(string to, string fullName, string reason, int attemptsLeft)
+    {
+        var name = WebUtility.HtmlEncode(fullName);
+        var next = attemptsLeft switch
+        {
+            <= 0 => "You cannot send another request. Please contact your department manager.",
+            1 => "You can fix this and send a new request from the Sign up page once more.",
+            _ => $"You can fix this and send a new request from the Sign up page ({attemptsLeft} requests left)."
+        };
+
+        var text = new StringBuilder()
+            .AppendLine($"Hello {fullName},")
+            .AppendLine()
+            .AppendLine("Your PetroVision 360 sign-up request was not approved.")
+            .AppendLine()
+            .AppendLine($"Reason: {reason}")
+            .AppendLine()
+            .AppendLine(next)
+            .ToString();
+
+        var body = $"""
+            {Heading("Sign-up request not approved")}
+            {Paragraph($"Hello {name},")}
+            {Paragraph("Your sign-up request was not approved. Your manager gave this reason:")}
+            {Note(WebUtility.HtmlEncode(reason))}
+            <div style="height:16px;"></div>
+            {Paragraph(WebUtility.HtmlEncode(next))}
+            """;
+
+        return new EmailMessage(to, "Your PetroVision 360 sign-up request", text,
+            Layout(title: "Sign-up request not approved", preheader: "Your sign-up request was not approved.", body));
+    }
+
     // ---------- building blocks ----------
 
     private static string Heading(string text) =>

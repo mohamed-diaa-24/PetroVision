@@ -18,4 +18,8 @@ public interface IEventNotifier
 
     // action: "created" | "updated" | "deleted" (camera is null when deleted)
     Task CamerasChangedAsync(int departmentId, string action, int cameraId, CameraDto? camera);
+
+    // A sign-up or camera request of the department was sent or decided: the manager's counters change.
+    // kind: "signup" | "camera"
+    Task TeamRequestsChangedAsync(int departmentId, string kind);
 }

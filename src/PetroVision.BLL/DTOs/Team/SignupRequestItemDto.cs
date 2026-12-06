@@ -12,4 +12,6 @@ public class SignupRequestItemDto
     public int? DepartmentId { get; set; }
     public string? Department { get; set; }
     public DateTime AppliedAt { get; set; }
+    public int Attempt { get; set; }        // 2 = sent again after one rejection
+    public int MaxAttempts { get; set; }
 }
