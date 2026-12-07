@@ -7,132 +7,112 @@ using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.Services;
 
-public class AnalyticsService : IAnalyticsService
+public class AnalyticsService(PetroVisionDbContext db, ICurrentUser user, TimeProvider time) : IAnalyticsService
 {
     private const int MaxDays = 90;
-    private const int TopCamerasCount = 5;
-
-    private readonly PetroVisionDbContext _db;
-    private readonly ICurrentUser _user;
-    private readonly TimeProvider _time;
-
-    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
-
-    public AnalyticsService(PetroVisionDbContext db, ICurrentUser user, TimeProvider time)
-    {
-        _db = db;
-        _user = user;
-        _time = time;
-    }
 
     public async Task<AnalyticsDto> GetAsync(int days, int? departmentId)
     {
         if (days < 1 || days > MaxDays)
             throw new BadRequestException($"Days must be between 1 and {MaxDays}.");
 
-        int? scope = _user.Role == "Owner"
+        int? scope = user.Role == "Owner"
             ? departmentId
-            : _user.DepartmentId ?? throw new ForbiddenException("Your account is not assigned to a department yet.");
+            : user.DepartmentId ?? throw new ForbiddenException("Your account is not assigned to a department yet.");
 
-        var to = UtcNow;
-        var from = to.Date.AddDays(-(days - 1));          // whole days, today included
+        var to = time.GetUtcNow().UtcDateTime;
+        var from = to.Date.AddDays(1 - days);
         var previousFrom = from.AddDays(-days);
-
-        var alertsQuery = _db.Alerts.AsNoTracking().Where(a => a.CreatedAt >= previousFrom);
-        var incidentsQuery = _db.Incidents.AsNoTracking().Where(i => i.CreatedAt >= from);
-        if (scope.HasValue)
+        var previousTo = to.AddDays(-days);
+        var alerts = db.Alerts.AsNoTracking();
+        var incidents = db.Incidents.AsNoTracking();
+        if (scope is { } department)
         {
-            var departmentScope = scope.Value;
-            alertsQuery = alertsQuery.Where(a => a.Camera.DepartmentId == departmentScope);
-            incidentsQuery = incidentsQuery.Where(i => i.Camera.DepartmentId == departmentScope);
+            alerts = alerts.Where(a => a.Camera.DepartmentId == department);
+            incidents = incidents.Where(i => i.Camera.DepartmentId == department);
         }
 
-        // Small projections; the grouping is done in memory (a few thousand rows at most per period).
-        var alerts = await alertsQuery
-            .Select(a => new { a.CreatedAt, a.HandledAt, a.Status, a.Type, a.CameraId, Camera = a.Camera.Name })
+        var previousCount = await alerts.CountAsync(a => a.CreatedAt >= previousFrom && a.CreatedAt < previousTo);
+        var currentAlerts = alerts.Where(a => a.CreatedAt >= from && a.CreatedAt < to);
+        var currentIncidents = incidents.Where(i => i.CreatedAt >= from && i.CreatedAt < to);
+
+        var alertGroups = await currentAlerts
+            .GroupBy(a => new { Day = a.CreatedAt.Date, a.Type, a.CameraId, Camera = a.Camera.Name })
+            .Select(g => new { g.Key, Count = g.Count(), Dismissed = g.Count(a => a.Status == AlertStatus.Dismissed) })
             .ToListAsync();
-        var incidents = await incidentsQuery
-            .Select(i => new { i.CreatedAt, i.Status, i.Type, i.CameraId, Camera = i.Camera.Name })
+        var incidentGroups = await currentIncidents
+            .GroupBy(i => new { Day = i.CreatedAt.Date, i.Type, i.CameraId, Camera = i.Camera.Name })
+            .Select(g => new { g.Key, Count = g.Count(), Open = g.Count(i => i.Status != IncidentStatus.Closed) })
             .ToListAsync();
 
-        // First handling of an incident = its "IncidentAcknowledged" / "IncidentClosed" audit entry.
-        var handlings = _db.AuditLogs.AsNoTracking()
-            .Where(l => l.CreatedAt >= from && l.EntityType == "Incident"
-                        && (l.Action == AuditAction.IncidentAcknowledged || l.Action == AuditAction.IncidentClosed
-                            || l.Action == AuditAction.IncidentReassigned))
-            .Join(_db.Incidents, l => l.EntityId, i => (int?)i.Id,
-                (l, i) => new { i.Id, i.CreatedAt, Handled = l.CreatedAt, i.Camera.DepartmentId });
-        if (scope.HasValue)
-        {
-            var departmentScope = scope.Value;
-            handlings = handlings.Where(x => x.DepartmentId == departmentScope);
-        }
-        var incidentAckTimes = await handlings.ToListAsync();
+        // A later dismissal overwrites HandledAt. Use the first audit action when one exists.
+        var audits = db.AuditLogs.AsNoTracking().Where(l => l.CreatedAt >= from && l.CreatedAt <= to);
+        var alertHandling = await currentAlerts.Where(a => a.HandledAt.HasValue)
+            .Select(a => new
+            {
+                a.CreatedAt,
+                First = audits.Where(l => l.EntityType == "Alert" && l.EntityId == a.Id && l.CreatedAt >= a.CreatedAt
+                    && (l.Action == AuditAction.AlertAcknowledged || l.Action == AuditAction.AlertDismissed
+                        || l.Action == AuditAction.AlertEscalated))
+                    .Min(l => (DateTime?)l.CreatedAt) ?? a.HandledAt
+            }).ToListAsync();
+        var incidentHandling = await currentIncidents.Where(i => i.Status != IncidentStatus.Active)
+            .Select(i => new
+            {
+                i.CreatedAt,
+                First = audits.Where(l => l.EntityType == "Incident" && l.EntityId == i.Id && l.CreatedAt >= i.CreatedAt
+                    && (l.Action == AuditAction.IncidentAcknowledged || l.Action == AuditAction.IncidentClosed
+                        || l.Action == AuditAction.IncidentReassigned))
+                    .Min(l => (DateTime?)l.CreatedAt) ?? i.ClosedAt
+            }).ToListAsync();
+        var seconds = alertHandling.Concat(incidentHandling)
+            .Where(x => x.First >= x.CreatedAt && x.First <= to)
+            .Select(x => (x.First!.Value - x.CreatedAt).TotalSeconds).ToList();
 
-        var current = alerts.Where(a => a.CreatedAt >= from).ToList();
-        var previousCount = alerts.Count(a => a.CreatedAt < from);
+        var warningCount = alertGroups.Sum(g => g.Count);
+        var incidentCount = incidentGroups.Sum(g => g.Count);
+        var dismissed = alertGroups.Sum(g => g.Dismissed);
+        var total = warningCount + incidentCount;
+        var categories = alertGroups.Select(g => (Type: g.Key.Type.ToString(), g.Count))
+            .Concat(incidentGroups.Select(g => (Type: g.Key.Type.ToString(), g.Count)))
+            .GroupBy(row => row.Type)
+            .Select(g => new CategoryShareDto { Type = g.Key, Count = g.Sum(x => x.Count) })
+            .OrderByDescending(row => row.Count).ThenBy(row => row.Type).ToList();
+        foreach (var category in categories)
+            category.Percent = Math.Round(category.Count * 100.0 / total, 1);
 
-        var responseSeconds = current
-            .Where(a => a.HandledAt.HasValue)
-            .Select(a => (a.HandledAt!.Value - a.CreatedAt).TotalSeconds)
-            .Concat(incidentAckTimes
-                .GroupBy(x => x.Id)
-                .Select(g => (g.Min(x => x.Handled) - g.First().CreatedAt).TotalSeconds))
-            .Where(s => s >= 0)
-            .ToList();
-
-        var falseAlarms = current.Count(a => a.Status == AlertStatus.Dismissed);
-
-        var categories = current.GroupBy(a => a.Type).Select(g => (Type: g.Key, Count: g.Count()))
-            .Concat(incidents.Where(i => i.Type != IncidentType.Other)
-                .GroupBy(i => (DetectionType)(int)i.Type).Select(g => (Type: g.Key, Count: g.Count())))
-            .GroupBy(x => x.Type)
-            .Select(g => (Type: g.Key, Count: g.Sum(x => x.Count)))
-            .ToList();
-        var categoryTotal = categories.Sum(c => c.Count);
+        var alertsByDay = alertGroups.GroupBy(g => g.Key.Day).ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
+        var incidentsByDay = incidentGroups.GroupBy(g => g.Key.Day).ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
 
         return new AnalyticsDto
         {
             From = from,
             To = to,
             Days = days,
-            Warnings = current.Count,
-            WarningsChangePercent = previousCount == 0
-                ? null
-                : Math.Round((current.Count - previousCount) * 100.0 / previousCount, 1),
-            Incidents = incidents.Count,
-            OpenIncidents = incidents.Count(i => i.Status != IncidentStatus.Closed),
-            FalseAlarms = falseAlarms,
-            FalseAlarmRate = current.Count == 0 ? 0 : Math.Round(falseAlarms * 100.0 / current.Count, 1),
-            AvgAcknowledgeSeconds = responseSeconds.Count == 0 ? null : Math.Round(responseSeconds.Average()),
-
-            EventsPerDay = Enumerable.Range(0, days)
-                .Select(d => DateOnly.FromDateTime(from.AddDays(d)))
-                .Select(day => new DailyEventsDto
+            Warnings = warningCount,
+            PreviousWarnings = previousCount,
+            WarningsChangePercent = previousCount == 0 ? null : Math.Round((warningCount - previousCount) * 100.0 / previousCount, 1),
+            Incidents = incidentCount,
+            OpenIncidents = incidentGroups.Sum(g => g.Open),
+            FalseAlarms = dismissed,
+            FalseAlarmRate = warningCount == 0 ? 0 : Math.Round(dismissed * 100.0 / warningCount, 1),
+            AvgAcknowledgeSeconds = seconds.Count == 0 ? null : Math.Round(seconds.Average()),
+            ResponseSampleCount = seconds.Count,
+            EventsPerDay = Enumerable.Range(0, days).Select(offset => from.AddDays(offset)).Select(day => new DailyEventsDto
+            {
+                Date = DateOnly.FromDateTime(day),
+                Alerts = alertsByDay.GetValueOrDefault(day),
+                Incidents = incidentsByDay.GetValueOrDefault(day)
+            }).ToList(),
+            Categories = categories,
+            TopCameras = alertGroups.Select(g => (g.Key.CameraId, g.Key.Camera, Alerts: g.Count, Incidents: 0))
+                .Concat(incidentGroups.Select(g => (g.Key.CameraId, g.Key.Camera, Alerts: 0, Incidents: g.Count)))
+                .GroupBy(row => (row.CameraId, row.Camera))
+                .Select(g => new CameraEventsDto
                 {
-                    Date = day,
-                    Alerts = current.Count(a => DateOnly.FromDateTime(a.CreatedAt) == day),
-                    Incidents = incidents.Count(i => DateOnly.FromDateTime(i.CreatedAt) == day)
-                })
-                .ToList(),
-
-            Categories = categories
-                .OrderByDescending(c => c.Count)
-                .Select(c => new CategoryShareDto
-                {
-                    Type = c.Type,
-                    Count = c.Count,
-                    Percent = categoryTotal == 0 ? 0 : Math.Round(c.Count * 100.0 / categoryTotal, 1)
-                })
-                .ToList(),
-
-            TopCameras = current.Select(a => (a.CameraId, a.Camera))
-                .Concat(incidents.Select(i => (i.CameraId, i.Camera)))
-                .GroupBy(x => x.CameraId)
-                .Select(g => new CameraEventsDto { CameraId = g.Key, Camera = g.First().Camera, Events = g.Count() })
-                .OrderByDescending(c => c.Events)
-                .Take(TopCamerasCount)
-                .ToList()
+                    CameraId = g.Key.CameraId, Camera = g.Key.Camera, Alerts = g.Sum(x => x.Alerts),
+                    Incidents = g.Sum(x => x.Incidents), Events = g.Sum(x => x.Alerts + x.Incidents)
+                }).OrderByDescending(row => row.Events).ThenBy(row => row.CameraId).Take(5).ToList()
         };
     }
 }
