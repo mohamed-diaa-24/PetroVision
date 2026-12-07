@@ -38,7 +38,7 @@ public sealed class SignupReviewTests : IDisposable
             NullLogger<SignupReviewService>.Instance));
     }
 
-    private async Task<MessageResponseDto> SignUpAsync(Department unit, string email = "nour@petrovision.test",
+    private async Task<MessageResponseDto> SignUpAsync(string email = "nour@petrovision.test",
         string code = "4861", string name = "Nour A.")
     {
         await using var db = _database.CreateContext();
@@ -47,10 +47,18 @@ public sealed class SignupReviewTests : IDisposable
             NullLogger<AuthService>.Instance, _events);
         return await auth.SignupAsync(new SignupRequestDto
         {
-            FullName = name, EmployeeCode = code, Email = email, Password = "Passw0rd!",
-            Role = UserRole.Agent, DepartmentId = unit.Id
+            FullName = name, EmployeeCode = code, Email = email, Password = "Passw0rd!"
         });
     }
+
+    private async Task<User> OwnerAsync()
+    {
+        await using var db = _database.CreateContext();
+        return await TestData.AddUserAsync(db, UserRole.Owner, null);
+    }
+
+    private Task<SignupRequestItemDto> RouteAsync(User owner, User applicant, Department unit)
+        => AsAsync(owner, s => s.RouteAsync(applicant.Id, unit.Id));
 
     private async Task<User> UserByEmailAsync(string email)
     {
@@ -62,10 +70,11 @@ public sealed class SignupReviewTests : IDisposable
     public async Task Approving_activates_the_account_with_the_chosen_permissions_and_emails_the_person()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
         var nour = await UserByEmailAsync("nour@petrovision.test");
+        await RouteAsync(await OwnerAsync(), nour, unit);
 
-        await AsAsync(manager, s => s.ApproveAsync(nour.Id, [PermissionType.ViewTeamLogs]));
+        await AsAsync(manager, s => s.ApproveAsync(nour.Id, new() { Permissions = [PermissionType.ViewTeamLogs] }));
 
         var after = await UserByEmailAsync("nour@petrovision.test");
         Assert.Equal(UserStatus.Active, after.Status);
@@ -78,9 +87,10 @@ public sealed class SignupReviewTests : IDisposable
     public async Task Rejecting_emails_the_reason_and_how_many_requests_are_left()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
         var nour = await UserByEmailAsync("nour@petrovision.test");
 
+        await RouteAsync(await OwnerAsync(), nour, unit);
         await AsAsync(manager, s => s.RejectAsync(nour.Id, "Badge photo is unreadable"));
 
         var mail = _email.Sent[^1];
@@ -93,11 +103,12 @@ public sealed class SignupReviewTests : IDisposable
     public async Task A_failing_email_does_not_undo_the_decision()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
         var nour = await UserByEmailAsync("nour@petrovision.test");
+        await RouteAsync(await OwnerAsync(), nour, unit);
         _email.Fail = true;
 
-        await AsAsync(manager, s => s.ApproveAsync(nour.Id, []));
+        await AsAsync(manager, s => s.ApproveAsync(nour.Id, new()));
 
         Assert.Equal(UserStatus.Active, (await UserByEmailAsync("nour@petrovision.test")).Status);
     }
@@ -106,19 +117,22 @@ public sealed class SignupReviewTests : IDisposable
     public async Task A_rejected_person_can_send_the_request_again_up_to_three_times()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
 
+        var owner = await OwnerAsync();
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             var user = await UserByEmailAsync("nour@petrovision.test");
             Assert.Equal(attempt, user.SignupAttempts);
             Assert.Equal(UserStatus.Pending, user.Status);
+            Assert.Null(user.DepartmentId);
+            await RouteAsync(owner, user, unit);
             await AsAsync(manager, s => s.RejectAsync(user.Id, "Wrong employee ID"));
 
-            if (attempt < 3) await SignUpAsync(unit, code: $"486{attempt}", name: "Nour Ahmed");
+            if (attempt < 3) await SignUpAsync(code: $"486{attempt}", name: "Nour Ahmed");
         }
 
-        var refused = await Assert.ThrowsAsync<ConflictException>(() => SignUpAsync(unit));
+        var refused = await Assert.ThrowsAsync<ConflictException>(() => SignUpAsync());
         Assert.Contains("rejected 3 times", refused.Message);
         Assert.Contains("You cannot send another request", _email.Sent[^1].TextBody);
     }
@@ -127,14 +141,17 @@ public sealed class SignupReviewTests : IDisposable
     public async Task Sending_again_updates_the_same_request_and_the_reviewer_sees_it_as_new()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
         var first = await UserByEmailAsync("nour@petrovision.test");
+        var owner = await OwnerAsync();
+        await RouteAsync(owner, first, unit);
         await AsAsync(manager, s => s.RejectAsync(first.Id, "Wrong employee ID"));
         _time.Advance(TimeSpan.FromHours(3));
 
-        await SignUpAsync(unit, code: "4999", name: "Nour Ahmed");
+        await SignUpAsync(code: "4999", name: "Nour Ahmed");
 
-        var request = await AsAsync(manager, s => s.GetByIdAsync(first.Id));
+        await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(manager, s => s.GetByIdAsync(first.Id)));
+        var request = await AsAsync(owner, s => s.GetByIdAsync(first.Id));
         Assert.Equal("Nour Ahmed", request.FullName);
         Assert.Equal("4999", request.EmployeeCode);
         Assert.Equal(2, request.Attempt);
@@ -145,10 +162,9 @@ public sealed class SignupReviewTests : IDisposable
     [Fact]
     public async Task An_active_or_pending_account_still_blocks_its_email()
     {
-        var (unit, _) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
 
-        var pending = await Assert.ThrowsAsync<ConflictException>(() => SignUpAsync(unit, code: "5000"));
+        var pending = await Assert.ThrowsAsync<ConflictException>(() => SignUpAsync(code: "5000"));
         Assert.Equal("This email is already registered.", pending.Message);
     }
 
@@ -156,12 +172,13 @@ public sealed class SignupReviewTests : IDisposable
     public async Task Sending_again_cannot_take_someone_elses_employee_id()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
-        await SignUpAsync(unit, email: "youssef@petrovision.test", code: "4852");
+        await SignUpAsync();
+        await SignUpAsync(email: "youssef@petrovision.test", code: "4852");
         var nour = await UserByEmailAsync("nour@petrovision.test");
+        await RouteAsync(await OwnerAsync(), nour, unit);
         await AsAsync(manager, s => s.RejectAsync(nour.Id, "Wrong employee ID"));
 
-        var taken = await Assert.ThrowsAsync<ConflictException>(() => SignUpAsync(unit, code: "4852"));
+        var taken = await Assert.ThrowsAsync<ConflictException>(() => SignUpAsync(code: "4852"));
         Assert.Equal("This employee code is already registered.", taken.Message);
     }
 
@@ -169,11 +186,12 @@ public sealed class SignupReviewTests : IDisposable
     public async Task Managers_see_their_counters_change_when_a_request_is_sent_or_decided()
     {
         var (unit, manager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
         var nour = await UserByEmailAsync("nour@petrovision.test");
-        await AsAsync(manager, s => s.ApproveAsync(nour.Id, []));
+        await RouteAsync(await OwnerAsync(), nour, unit);
+        await AsAsync(manager, s => s.ApproveAsync(nour.Id, new()));
 
-        Assert.Equal(2, _events.Events.Count(e => e == "TeamRequestsChangedAsync"));
+        Assert.Equal(3, _events.Events.Count(e => e == "TeamRequestsChangedAsync"));
     }
 
     [Fact]
@@ -181,9 +199,10 @@ public sealed class SignupReviewTests : IDisposable
     {
         var (unit, _) = await UnitAsync();
         var (_, otherManager) = await UnitAsync();
-        await SignUpAsync(unit);
+        await SignUpAsync();
         var nour = await UserByEmailAsync("nour@petrovision.test");
 
+        await RouteAsync(await OwnerAsync(), nour, unit);
         await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(otherManager, s => s.GetByIdAsync(nour.Id)));
     }
 }

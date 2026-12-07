@@ -97,13 +97,13 @@ which accounts exist; the user can ask for a new code after a minute.
 | Area | Endpoints | Who |
 |---|---|---|
 | Auth | `POST login`, `POST signup`, `GET/PUT me`, `POST change-password`, `POST forgot-password`, `POST reset-password` | public / signed in |
-| Departments | `GET /api/Departments` | public |
+| Departments | `GET /api/Departments`, `POST /api/Departments` | Owner |
 | Dashboard | `GET /api/Dashboard` (department: counters, latest events, camera health, setup state, manager's pending requests; no stream addresses), `GET /api/Dashboard/owner` | Staff / Owner |
 | Cameras | `GET`, `GET {id}`, `GET {id}/live` (AI live view), `POST`, `PUT {id}`, `PUT {id}/models`, `PATCH {id}/mute`, `DELETE {id}` (soft), `POST test-connection` | Staff, ManageCameras, EditModelSettings |
 | Camera requests | `POST`, `GET mine`, `GET {id}`, `GET ?status=`, `POST {id}/approve`, `POST {id}/reject` | Staff / Manager |
 | Alerts | `GET`, `GET page`, `GET {id}`, `POST {id}/acknowledge`, `POST {id}/dismiss`, `POST {id}/escalate` | Staff |
 | Incidents | `GET`, `GET page`, `GET {id}`, `GET assignees`, `POST`, `POST {id}/acknowledge`, `POST {id}/close`, `POST {id}/reassign` | Staff (Owner read-only) |
-| Sign-up requests | `GET`, `GET {userId}`, `POST {userId}/approve`, `POST {userId}/reject` (both email the person; a rejected person may send the request again, 3 requests in total) | Manager (agents) / Owner (managers) |
+| Sign-up requests | `GET`, `GET {userId}`, `POST {userId}/approve`, `POST {userId}/reject`, `POST {userId}/route` | Owner for all requests and routing / Manager for agent requests assigned to their department |
 | Agents | `GET`, `GET {id}`, `POST`, `PUT {id}/permissions`, `PUT permissions` (several agents in one save), `POST {id}/end-service`, `POST {id}/reactivate` | Manager |
 | Activity | `GET mine`, `GET team` | signed in / Manager, Owner, ViewTeamLogs |
 | Analytics | `GET ?days=7&departmentId=` | Manager / Owner |
@@ -114,6 +114,7 @@ which accounts exist; the user can ask for a new code after a minute.
 | Real-time | SignalR hub `/hubs/events` (see [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md)) | signed in |
 
 Notes:
+- Public sign-up accepts identity and password. The owner creates facility departments and approves new accounts with an explicit role and department, or routes Safety Agent requests to an active department manager. Pending accounts cannot sign in. On upgrade, legacy pending assignments are cleared for owner review.
 - Every token carries a security stamp; changing permissions, status or password signs the user out.
 - Cameras are soft-deleted so alert / incident history is never lost.
 - **Muting a camera** (`PATCH /api/Cameras/{id}/mute` with `durationMinutes` 15-720 and a `reason`) pauses its

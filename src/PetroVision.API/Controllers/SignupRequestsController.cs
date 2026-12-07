@@ -6,7 +6,7 @@ using PetroVision.BLL.Interfaces;
 
 namespace PetroVision.API.Controllers;
 
-// Manager: agent sign-ups of their department. Owner: manager sign-ups.
+// Owners receive access requests and can route agent requests to the appropriate department.
 [ApiController]
 [Authorize(Policy = Policies.Reviewers)]
 [Route("api/[controller]")]
@@ -24,7 +24,12 @@ public class SignupRequestsController : ControllerBase
 
     [HttpPost("{userId:int}/approve")]
     public async Task<ActionResult<SignupRequestItemDto>> Approve(int userId, ApproveSignupDto dto)
-        => Ok(await _reviews.ApproveAsync(userId, dto.Permissions));
+        => Ok(await _reviews.ApproveAsync(userId, dto));
+
+    [Authorize(Policy = Policies.OwnerOnly)]
+    [HttpPost("{userId:int}/route")]
+    public async Task<ActionResult<SignupRequestItemDto>> RouteToDepartment(int userId, RouteSignupDto dto)
+        => Ok(await _reviews.RouteAsync(userId, dto.DepartmentId));
 
     [HttpPost("{userId:int}/reject")]
     public async Task<ActionResult<SignupRequestItemDto>> Reject(int userId, RejectRequestDto dto)

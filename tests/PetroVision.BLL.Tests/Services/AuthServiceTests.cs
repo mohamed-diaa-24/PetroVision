@@ -100,19 +100,6 @@ public sealed class AuthServiceTests : IDisposable
     // ---------- sign-up ----------
 
     [Fact]
-    public async Task Owner_accounts_cannot_be_requested()
-    {
-        await using var db = _database.CreateContext();
-        var department = await TestData.AddDepartmentAsync(db);
-
-        await Assert.ThrowsAsync<BadRequestException>(() => WithServiceAsync(s => s.SignupAsync(new SignupRequestDto
-        {
-            FullName = "New Owner", EmployeeCode = "9001", Email = "owner2@petrovision.test",
-            Password = TestData.Password, Role = UserRole.Owner, DepartmentId = department.Id
-        })));
-    }
-
-    [Fact]
     public async Task Sign_up_with_a_used_email_is_a_conflict()
     {
         var user = await UserAsync();
@@ -120,7 +107,7 @@ public sealed class AuthServiceTests : IDisposable
         await Assert.ThrowsAsync<ConflictException>(() => WithServiceAsync(s => s.SignupAsync(new SignupRequestDto
         {
             FullName = "Someone Else", EmployeeCode = "9002", Email = user.Email.ToUpperInvariant(),
-            Password = TestData.Password, Role = UserRole.Agent, DepartmentId = user.DepartmentId!.Value
+            Password = TestData.Password
         })));
     }
 
@@ -128,16 +115,17 @@ public sealed class AuthServiceTests : IDisposable
     public async Task Sign_up_creates_a_pending_account()
     {
         await using var db = _database.CreateContext();
-        var department = await TestData.AddDepartmentAsync(db);
 
         await WithServiceAsync(s => s.SignupAsync(new SignupRequestDto
         {
             FullName = "New Agent", EmployeeCode = "9003", Email = "New.Agent@PetroVision.test",
-            Password = TestData.Password, Role = UserRole.Agent, DepartmentId = department.Id
+            Password = TestData.Password
         }));
 
         var created = await db.Users.SingleAsync(u => u.EmployeeCode == "9003");
         Assert.Equal(UserStatus.Pending, created.Status);
+        Assert.Equal(UserRole.Unassigned, created.Role);
+        Assert.Null(created.DepartmentId);
         Assert.Equal("new.agent@petrovision.test", created.Email);
         Assert.Equal(_time.UtcNow(), created.CreatedAt);
     }

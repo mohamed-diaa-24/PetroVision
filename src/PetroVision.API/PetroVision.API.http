@@ -2,8 +2,9 @@
 # Paste the token from the login response here
 @token = paste-token-here
 
-### Departments (public, for the sign-up form)
+### List facility departments (Owner only)
 GET {{host}}/api/Departments
+Authorization: Bearer {{token}}
 
 ### Login with employee ID or email (manager 1001 / Manager@123, agent 4710 / Agent@123, owner 1002 / Owner@123)
 POST {{host}}/api/Auth/login
@@ -11,11 +12,11 @@ Content-Type: application/json
 
 { "identifier": "1001", "password": "Manager@123" }
 
-### Sign up (Agent -> department manager reviews, Manager -> owner reviews)
+### Request an account (public)
 POST {{host}}/api/Auth/signup
 Content-Type: application/json
 
-{ "fullName": "New Agent", "employeeCode": "4999", "email": "new.agent@petrovision.com", "password": "Agent@1234", "role": "Agent", "departmentId": 1 }
+{ "fullName": "New Agent", "employeeCode": "4999", "email": "new.agent@petrovision.com", "password": "Agent@1234" }
 
 ### Me
 GET {{host}}/api/Auth/me

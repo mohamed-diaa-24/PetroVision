@@ -11,8 +11,7 @@ public sealed class SignupRequestValidationTests
         FullName = "New Agent",
         EmployeeCode = "EMP-1001",
         Email = "new.agent@petrovision.test",
-        Password = "Str0ngPass",
-        DepartmentId = 1
+        Password = "Str0ngPass"
     };
 
     private static string[] InvalidMembers(SignupRequestDto dto)
