@@ -7,6 +7,7 @@ namespace PetroVision.BLL.Tests.Fakes;
 // SignalR is down: every push fails. Services must still succeed.
 public sealed class ThrowingEventNotifier : IEventNotifier
 {
+    public Task NotesChangedAsync(int departmentId, string kind) => throw new InvalidOperationException("SignalR unavailable");
     private static Task Fail() => throw new InvalidOperationException("Real-time push failed.");
 
     public Task AlertCreatedAsync(int departmentId, AlertDto alert) => Fail();

@@ -22,4 +22,5 @@ public interface IEventNotifier
     // A sign-up or camera request of the department was sent or decided: the manager's counters change.
     // kind: "signup" | "camera"
     Task TeamRequestsChangedAsync(int departmentId, string kind);
+    Task NotesChangedAsync(int departmentId, string kind);
 }

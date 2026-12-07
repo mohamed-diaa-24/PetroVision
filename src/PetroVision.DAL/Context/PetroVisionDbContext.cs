@@ -21,6 +21,7 @@ public class PetroVisionDbContext : DbContext
     public DbSet<AnnouncementRead> AnnouncementReads => Set<AnnouncementRead>();
     public DbSet<HandoverNote> HandoverNotes => Set<HandoverNote>();
     public DbSet<HandoverRead> HandoverReads => Set<HandoverRead>();
+    public DbSet<TeamMessage> TeamMessages => Set<TeamMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

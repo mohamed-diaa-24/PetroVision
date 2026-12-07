@@ -7,6 +7,7 @@ namespace PetroVision.BLL.Tests.Fakes;
 // Remembers which real-time events a service sent, in order.
 public sealed class RecordingEventNotifier : IEventNotifier
 {
+    public Task NotesChangedAsync(int departmentId, string kind) => Task.CompletedTask;
     public List<string> Events { get; } = new();
 
     public Task AlertCreatedAsync(int departmentId, AlertDto alert) => Record(nameof(AlertCreatedAsync));
