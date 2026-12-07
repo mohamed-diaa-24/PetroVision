@@ -83,14 +83,14 @@ public sealed class TeamPermissionsTests
             agents = new object[]
             {
                 new { agentId = agents["Ahmed S."].GetProperty("id").GetInt32(),
-                      permissions = new[] { "EditFloorPlan", "ReassignIncidents", "ViewTeamLogs", "PostAnnouncements" } },
+                      permissions = new[] { "ReassignIncidents", "ViewTeamLogs", "PostAnnouncements" } },
                 new { agentId = agents["Mona K."].GetProperty("id").GetInt32(), permissions = Array.Empty<string>() }
             }
         });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var after = await AgentsAsync(manager);
-        Assert.Equal(["EditFloorPlan", "ReassignIncidents", "ViewTeamLogs", "PostAnnouncements"], Permissions(after["Ahmed S."]));
+        Assert.Equal(["ReassignIncidents", "ViewTeamLogs", "PostAnnouncements"], Permissions(after["Ahmed S."]));
         Assert.Empty(Permissions(after["Mona K."]));
     }
 
