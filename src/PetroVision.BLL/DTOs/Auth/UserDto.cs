@@ -10,5 +10,6 @@ public class UserDto
     public int? DepartmentId { get; set; }
     public string? DepartmentName { get; set; }
     public bool MustChangePassword { get; set; }
+    public Guid? ProfilePhotoVersion { get; set; }
     public List<string> Permissions { get; set; } = new();
 }

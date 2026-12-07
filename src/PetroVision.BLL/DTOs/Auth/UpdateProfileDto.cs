@@ -9,4 +9,6 @@ public class UpdateProfileDto
 
     [Required, EmailAddress, StringLength(150)]
     public string Email { get; set; } = string.Empty;
+
+    public string? CurrentPassword { get; set; }
 }

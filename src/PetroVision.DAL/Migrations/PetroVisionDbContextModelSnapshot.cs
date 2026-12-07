@@ -537,6 +537,20 @@ namespace PetroVision.DAL.Migrations
                     b.ToTable("Incidents");
                 });
 
+            modelBuilder.Entity("PetroVision.DAL.Entities.ProfilePhoto", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("ProfilePhotos");
+                });
+
             modelBuilder.Entity("PetroVision.DAL.Entities.TeamMessage", b =>
                 {
                     b.Property<int>("Id")
@@ -622,6 +636,9 @@ namespace PetroVision.DAL.Migrations
 
                     b.Property<DateTime?>("PasswordResetExpiresAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ProfilePhotoVersion")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Role")
                         .HasColumnType("int");
@@ -847,6 +864,17 @@ namespace PetroVision.DAL.Migrations
                     b.Navigation("Camera");
 
                     b.Navigation("Handler");
+                });
+
+            modelBuilder.Entity("PetroVision.DAL.Entities.ProfilePhoto", b =>
+                {
+                    b.HasOne("PetroVision.DAL.Entities.User", "User")
+                        .WithOne()
+                        .HasForeignKey("PetroVision.DAL.Entities.ProfilePhoto", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("PetroVision.DAL.Entities.TeamMessage", b =>
