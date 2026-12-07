@@ -37,5 +37,13 @@ public enum AuditAction
 
     AnnouncementPosted = 60,
     AnnouncementDeleted = 61,
-    HandoverCreated = 62
+    HandoverCreated = 62,
+
+    DepartmentCreated = 70,
+    DepartmentRenamed = 71,
+    DepartmentDeleted = 72,
+    ManagerCreated = 73,
+    ManagerUpdated = 74,
+    ManagerDeactivated = 75,
+    ManagerReactivated = 76
 }
