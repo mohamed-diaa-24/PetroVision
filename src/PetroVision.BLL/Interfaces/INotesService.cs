@@ -5,6 +5,9 @@ namespace PetroVision.BLL.Interfaces;
 // Notes & Team: announcements and shift handover notes of the user's department.
 public interface INotesService
 {
+    Task<List<TeamMessageDto>> GetMessagesAsync(int? beforeId, CancellationToken ct);
+    Task<TeamMessageDto> SendMessageAsync(SendTeamMessageDto dto, CancellationToken ct);
+
     Task<List<AnnouncementDto>> GetAnnouncementsAsync();
     Task<AnnouncementDto> CreateAnnouncementAsync(CreateAnnouncementDto dto);
     Task<AnnouncementDto> MarkAnnouncementSeenAsync(int id);

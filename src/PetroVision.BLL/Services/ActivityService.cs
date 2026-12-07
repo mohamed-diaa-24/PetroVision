@@ -24,14 +24,14 @@ public class ActivityService : IActivityService
         => RunAsync(_db.AuditLogs.Where(l => l.UserId == _user.UserId), query);
 
     // Manager / agents with "View Team Logs": their department. Owner: every department.
-    public Task<List<AuditLogDto>> GetTeamAsync(ActivityQuery query)
+    private IQueryable<AuditLog> TeamLogs(int? departmentFilter = null)
     {
         IQueryable<AuditLog> logs = _db.AuditLogs;
 
         if (_user.Role == "Owner")
         {
-            if (query.DepartmentId.HasValue)
-                logs = logs.Where(l => l.DepartmentId == query.DepartmentId.Value);
+            if (departmentFilter.HasValue)
+                logs = logs.Where(l => l.DepartmentId == departmentFilter.Value);
         }
         else
         {
@@ -40,6 +40,18 @@ public class ActivityService : IActivityService
             logs = logs.Where(l => l.DepartmentId == departmentId);
         }
 
+        return logs;
+    }
+
+    public Task<List<ActivityActorDto>> GetActorsAsync() => TeamLogs().AsNoTracking()
+        .Where(l => l.UserId.HasValue && l.User != null)
+        .Select(l => new { Id = l.UserId!.Value, Name = l.User!.FullName })
+        .Distinct().OrderBy(actor => actor.Name).ThenBy(actor => actor.Id)
+        .Select(actor => new ActivityActorDto(actor.Id, actor.Name)).ToListAsync();
+
+    public Task<List<AuditLogDto>> GetTeamAsync(ActivityQuery query)
+    {
+        var logs = TeamLogs(query.DepartmentId);
         if (query.UserId.HasValue)
             logs = logs.Where(l => l.UserId == query.UserId.Value);
 
@@ -53,10 +65,13 @@ public class ActivityService : IActivityService
         if (query.To.HasValue) logs = logs.Where(l => l.CreatedAt <= query.To.Value);
 
         var take = Math.Clamp(query.Take, 1, MaxTake);
+        var page = Math.Clamp(query.Page, 1, int.MaxValue / take);
 
         return await logs
             .AsNoTracking()
             .OrderByDescending(l => l.CreatedAt)
+            .ThenByDescending(l => l.Id)
+            .Skip((page - 1) * take)
             .Take(take)
             .Select(l => new AuditLogDto
             {

@@ -25,4 +25,8 @@ public class ActivityController : ControllerBase
     [Authorize(Policy = Policies.ViewTeamLogs)]
     public async Task<ActionResult<List<AuditLogDto>>> GetTeam([FromQuery] ActivityQuery query)
         => Ok(await _activity.GetTeamAsync(query));
+
+    [HttpGet("team/actors")]
+    [Authorize(Policy = Policies.ViewTeamLogs)]
+    public Task<List<ActivityActorDto>> GetActors() => _activity.GetActorsAsync();
 }

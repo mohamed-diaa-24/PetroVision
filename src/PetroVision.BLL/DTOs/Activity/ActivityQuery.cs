@@ -10,4 +10,5 @@ public class ActivityQuery
     public int? UserId { get; set; }          // team view only
     public int? DepartmentId { get; set; }    // owner only
     public int Take { get; set; } = 100;
+    public int Page { get; set; } = 1;
 }

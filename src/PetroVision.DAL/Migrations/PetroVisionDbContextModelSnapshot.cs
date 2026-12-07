@@ -537,6 +537,43 @@ namespace PetroVision.DAL.Migrations
                     b.ToTable("Incidents");
                 });
 
+            modelBuilder.Entity("PetroVision.DAL.Entities.TeamMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuthorId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("DepartmentId", "Id");
+
+                    b.HasIndex("DepartmentId", "AuthorId", "ClientId")
+                        .IsUnique();
+
+                    b.ToTable("TeamMessages");
+                });
+
             modelBuilder.Entity("PetroVision.DAL.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -810,6 +847,25 @@ namespace PetroVision.DAL.Migrations
                     b.Navigation("Camera");
 
                     b.Navigation("Handler");
+                });
+
+            modelBuilder.Entity("PetroVision.DAL.Entities.TeamMessage", b =>
+                {
+                    b.HasOne("PetroVision.DAL.Entities.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PetroVision.DAL.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Department");
                 });
 
             modelBuilder.Entity("PetroVision.DAL.Entities.User", b =>
