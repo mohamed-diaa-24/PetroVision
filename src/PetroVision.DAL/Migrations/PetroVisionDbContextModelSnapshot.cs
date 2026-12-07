@@ -644,6 +644,7 @@ namespace PetroVision.DAL.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("SecurityStamp")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");

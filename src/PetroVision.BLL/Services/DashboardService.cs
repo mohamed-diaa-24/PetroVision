@@ -160,10 +160,10 @@ public class DashboardService : IDashboardService
     // ---------- Owner ----------
     public async Task<OwnerDashboardDto> GetOwnerAsync()
     {
-        var pendingManagers = await _db.Users
+        var pendingRequests = await _db.Users
             .AsNoTracking()
             .Include(u => u.Department)
-            .Where(u => u.Role == UserRole.Manager && u.Status == UserStatus.Pending)
+            .Where(u => u.Role != UserRole.Owner && u.Status == UserStatus.Pending)
             .OrderBy(u => u.CreatedAt)
             .ToListAsync();
 
@@ -177,13 +177,13 @@ public class DashboardService : IDashboardService
         return new OwnerDashboardDto
         {
             Departments = await _db.Departments.CountAsync(),
-            ManagersPending = pendingManagers.Count,
-            PendingRequests = pendingManagers.Count,
+            ManagersPending = pendingRequests.Count(u => u.Role == UserRole.Manager),
+            PendingRequests = pendingRequests.Count,
             MajorIncidents = await _db.Incidents.CountAsync(),
             IncidentsRequiringAttention = await _db.Incidents.CountAsync(i => i.Status == IncidentStatus.Active),
             DevicesOnline = await _db.Cameras.CountAsync(c => !c.IsDeleted && c.Health == CameraHealth.Online),
             DevicesTotal = await _db.Cameras.CountAsync(c => !c.IsDeleted),
-            ManagerRequests = pendingManagers.Select(u => new ManagerRequestDto
+            ManagerRequests = pendingRequests.Select(u => new ManagerRequestDto
             {
                 UserId = u.Id,
                 Applicant = u.FullName,

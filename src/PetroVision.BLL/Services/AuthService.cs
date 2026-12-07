@@ -52,9 +52,7 @@ public class AuthService : IAuthService
         switch (user.Status)
         {
             case UserStatus.Pending:
-                throw new ForbiddenException(user.Role == UserRole.Manager
-                    ? "Your account is awaiting the owner's approval."
-                    : "Your account is awaiting your manager's approval.");
+                throw new ForbiddenException("Your access request is awaiting approval.");
             case UserStatus.Rejected:
                 var left = SignupRules.MaxAttempts - user.SignupAttempts;
                 throw new ForbiddenException(
@@ -77,12 +75,6 @@ public class AuthService : IAuthService
         var email = request.Email.Trim().ToLowerInvariant();
         var code = request.EmployeeCode.Trim();
 
-        if (request.Role == UserRole.Owner)
-            throw new BadRequestException("Owner accounts cannot be requested through sign-up.");
-
-        if (!await _db.Departments.AnyAsync(d => d.Id == request.DepartmentId))
-            throw new BadRequestException("Department not found.");
-
         // A rejected request may be sent again from the same email (SignupRules.MaxAttempts in total).
         // Any other account with this email is a real conflict.
         var previous = await _db.Users.Include(u => u.Permissions).FirstOrDefaultAsync(u => u.Email == email);
@@ -91,7 +83,7 @@ public class AuthService : IAuthService
 
         if (previous is not null && previous.SignupAttempts >= SignupRules.MaxAttempts)
             throw new ConflictException(
-                $"This email was rejected {SignupRules.MaxAttempts} times and cannot send another request. Please contact your department manager.");
+                $"This email was rejected {SignupRules.MaxAttempts} times and cannot send another request. Please contact your facility administrator.");
 
         if (await _db.Users.AnyAsync(u => u.EmployeeCode == code && (previous == null || u.Id != previous.Id)))
             throw new ConflictException("This employee code is already registered.");
@@ -101,10 +93,10 @@ public class AuthService : IAuthService
         user.EmployeeCode = code;
         user.Email = email;
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
-        user.Role = request.Role;
+        user.Role = UserRole.Unassigned;
         user.Status = UserStatus.Pending;
         user.StatusReason = null;
-        user.DepartmentId = request.DepartmentId;
+        user.DepartmentId = null;
         user.CreatedAt = UtcNow;   // "Applied": the reviewer sees when this request was sent
 
         if (previous is null)
@@ -120,15 +112,9 @@ public class AuthService : IAuthService
 
         await _db.SaveChangesAsync();
 
-        if (user.DepartmentId is int departmentId && user.Role == UserRole.Agent)
-            await _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(departmentId, "signup"));
+        await _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(null, "signup"));
 
-        return new MessageResponseDto
-        {
-            Message = request.Role == UserRole.Manager
-                ? "Sign-up request submitted. Waiting for the owner's approval."
-                : "Sign-up request submitted. Waiting for your department manager's approval."
-        };
+        return new MessageResponseDto { Message = "Access request submitted. Your facility will review it." };
     }
 
     public async Task<UserDto> GetProfileAsync(int userId)

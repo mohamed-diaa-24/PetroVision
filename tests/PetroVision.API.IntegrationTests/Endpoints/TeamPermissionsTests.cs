@@ -157,7 +157,7 @@ public sealed class TeamPermissionsTests
     }
 
     [Fact]
-    public async Task A_sign_up_request_opens_for_its_own_manager_only()
+    public async Task A_routed_request_is_visible_to_its_manager_and_the_owner()
     {
         var (factory, manager) = await StartAsync();
         using var _ = factory;
@@ -171,6 +171,6 @@ public sealed class TeamPermissionsTests
 
         var owner = factory.CreateClient();
         owner.WithToken(await owner.LoginAsync(DemoUsers.Owner));
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/SignupRequests/{userId}")).StatusCode);   // the owner reviews managers
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/SignupRequests/{userId}")).StatusCode);
     }
 }

@@ -29,6 +29,7 @@ public enum AuditAction
     PermissionsUpdated = 43,
     ServiceEnded = 44,
     AccountReactivated = 45,
+    SignupRouted = 46,
 
     ProfileUpdated = 50,
     PasswordChanged = 51,

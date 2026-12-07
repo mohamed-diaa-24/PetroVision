@@ -42,8 +42,13 @@ public class SignalREventNotifier : IEventNotifier
         => SendAsync(EventNames.CamerasChanged, new CamerasChangedPayload(action, cameraId, camera),
             EventGroups.Department(departmentId));
 
-    public Task TeamRequestsChangedAsync(int departmentId, string kind)
-        => SendAsync(EventNames.TeamRequestsChanged, new TeamRequestsChangedPayload(kind), EventGroups.Department(departmentId));
+    public Task TeamRequestsChangedAsync(int? departmentId, string kind)
+    {
+        var groups = kind == "signup"
+            ? departmentId is int id ? new[] { EventGroups.Owners, EventGroups.Department(id) } : [EventGroups.Owners]
+            : new[] { EventGroups.Department(departmentId!.Value) };
+        return SendAsync(EventNames.TeamRequestsChanged, new TeamRequestsChangedPayload(kind), groups);
+    }
 
     public Task NotesChangedAsync(int departmentId, string kind)
         => SendAsync(EventNames.NotesChanged, new { kind }, EventGroups.Department(departmentId));

@@ -37,7 +37,7 @@ public class SignupReviewService : ISignupReviewService
         var pending = _db.Users.Where(u => u.Status == UserStatus.Pending);
 
         if (_user.Role == "Owner")
-            return pending.Where(u => u.Role == UserRole.Manager);
+            return pending.Where(u => u.Role != UserRole.Owner);
 
         if (_user.Role == "Manager")
         {
@@ -63,17 +63,36 @@ public class SignupReviewService : ISignupReviewService
         => ToDto(await Reviewable().AsNoTracking().Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == userId)
                  ?? throw new NotFoundException("Sign-up request not found."));
 
-    public async Task<SignupRequestItemDto> ApproveAsync(int userId, List<PermissionType> permissions)
+    public async Task<SignupRequestItemDto> ApproveAsync(int userId, ApproveSignupDto assignment)
     {
         var user = await LoadAsync(userId);
 
+        var previousDepartment = RoutedDepartment(user);
+        if (_user.Role == nameof(UserRole.Owner))
+        {
+            if (assignment.Role is not (UserRole.Agent or UserRole.Manager) || assignment.DepartmentId is not int departmentId)
+                throw new BadRequestException("Choose a role and department before approving the request.");
+
+            user.Department = await GetDepartmentAsync(departmentId);
+            user.DepartmentId = departmentId;
+            user.Role = assignment.Role.Value;
+        }
+        else if ((assignment.Role is not null && assignment.Role != UserRole.Agent) ||
+                 (assignment.DepartmentId is not null && assignment.DepartmentId != user.DepartmentId))
+        {
+            throw new ForbiddenException("You can only approve Safety Agents assigned to your department.");
+        }
+
+        var permissions = assignment.Permissions;
+        if (user.Role == UserRole.Manager && permissions.Count > 0)
+            throw new BadRequestException("Individual permissions apply only to Safety Agents.");
+
         user.Status = UserStatus.Active;
         user.StatusReason = null;
-        user.SecurityStamp = Guid.NewGuid().ToString("N");
 
+        _db.AgentPermissions.RemoveRange(user.Permissions);
         if (user.Role == UserRole.Agent)
         {
-            _db.AgentPermissions.RemoveRange(user.Permissions);
             foreach (var p in permissions.Distinct())
                 user.Permissions.Add(new AgentPermission { Permission = p });
         }
@@ -83,9 +102,33 @@ public class SignupReviewService : ISignupReviewService
                 ? "Permissions: " + string.Join(", ", permissions.Distinct())
                 : $"Role: {user.Role}",
             user.DepartmentId);
-        await _db.SaveChangesAsync();
+        await SaveDecisionAsync(user);
 
-        await AfterDecisionAsync(user, EmailTemplates.SignupApproved(user.Email, user.FullName, user.Role.ToString(), user.Department?.Name));
+        await AfterDecisionAsync(user, EmailTemplates.SignupApproved(user.Email, user.FullName, user.Role.ToString(), user.Department?.Name), previousDepartment);
+        return ToDto(user);
+    }
+
+    public async Task<SignupRequestItemDto> RouteAsync(int userId, int departmentId)
+    {
+        if (_user.Role != nameof(UserRole.Owner))
+            throw new ForbiddenException("Only the facility owner can route access requests.");
+
+        var user = await LoadAsync(userId);
+        var previousDepartment = RoutedDepartment(user);
+        if (previousDepartment == departmentId)
+            return ToDto(user);
+
+        var department = await GetDepartmentAsync(departmentId);
+        if (!await _db.Users.AnyAsync(u => u.DepartmentId == departmentId && u.Role == UserRole.Manager && u.Status == UserStatus.Active))
+            throw new BadRequestException("This department needs an active Safety Manager before it can review requests.");
+
+        user.Role = UserRole.Agent;
+        user.Department = department;
+        user.DepartmentId = departmentId;
+        _audit.Add(AuditAction.SignupRouted, nameof(User), user.Id, $"{user.FullName} ({user.EmployeeCode})",
+            $"Assigned to {department.Name} for manager review", departmentId);
+        await SaveDecisionAsync(user);
+        await NotifyAsync(previousDepartment, departmentId);
         return ToDto(user);
     }
 
@@ -101,16 +144,16 @@ public class SignupReviewService : ISignupReviewService
 
         _audit.Add(AuditAction.SignupRejected, nameof(User), user.Id, $"{user.FullName} ({user.EmployeeCode})",
             user.StatusReason, user.DepartmentId);
-        await _db.SaveChangesAsync();
+        await SaveDecisionAsync(user);
 
         await AfterDecisionAsync(user, EmailTemplates.SignupRejected(user.Email, user.FullName, user.StatusReason!,
-            SignupRules.MaxAttempts - user.SignupAttempts));
+            SignupRules.MaxAttempts - user.SignupAttempts), RoutedDepartment(user));
         return ToDto(user);
     }
 
     // The decision is saved: tell the person by email and refresh the managers' counters.
     // Neither may undo the decision, so failures are only logged.
-    private async Task AfterDecisionAsync(User user, EmailMessage message)
+    private async Task AfterDecisionAsync(User user, EmailMessage message, int? previousDepartment)
     {
         try
         {
@@ -121,9 +164,33 @@ public class SignupReviewService : ISignupReviewService
             _logger.LogWarning(ex, "Sign-up decision email to user {UserId} could not be sent", user.Id);
         }
 
-        if (user.Role == UserRole.Agent && user.DepartmentId is int departmentId)
-            await _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(departmentId, "signup"));
+        await NotifyAsync(previousDepartment, RoutedDepartment(user));
     }
+
+    private async Task NotifyAsync(int? previousDepartment, int? currentDepartment)
+    {
+        await _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(currentDepartment ?? previousDepartment, "signup"));
+        if (previousDepartment is int previous && currentDepartment is int current && previous != current)
+            await _events.TryNotifyAsync(_logger, "TeamRequestsChanged", n => n.TeamRequestsChangedAsync(previous, "signup"));
+    }
+
+    private async Task<Department> GetDepartmentAsync(int departmentId)
+        => await _db.Departments.FindAsync(departmentId) ?? throw new BadRequestException("Department not found.");
+
+    private async Task SaveDecisionAsync(User user)
+    {
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("This request changed while you were reviewing it. Reload it and try again.");
+        }
+    }
+
+    private static int? RoutedDepartment(User user) => user.Role == UserRole.Agent ? user.DepartmentId : null;
 
     private async Task<User> LoadAsync(int userId)
         => await Reviewable()
