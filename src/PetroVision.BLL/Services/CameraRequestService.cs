@@ -1,8 +1,10 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Rules;
 using PetroVision.BLL.Mapping;
 using PetroVision.BLL.Security;
 using PetroVision.DAL.Context;
@@ -65,7 +67,7 @@ public class CameraRequestService : ICameraRequestService
             request.Name = name;
             request.Location = location;
             request.StreamUrl = Clean(dto.StreamUrl) ?? throw new BadRequestException("Stream URL is required.");
-            request.Models = FormatModels(dto.Models ?? new());
+            request.Models = FormatRequestedModels(dto.Models ?? []);
         }
         else
         {
@@ -87,14 +89,14 @@ public class CameraRequestService : ICameraRequestService
                 request.Name = camera.Name;
                 request.Location = camera.Location;
                 request.StreamUrl = camera.StreamUrl;
-                request.Models = FormatModels(camera.ModelConfigs.Select(m => m.Type));
+                request.Models = FormatModels(camera.ModelConfigs.Where(m => m.IsEnabled).Select(m => m.Type));
             }
             else
             {
                 request.Name = Clean(dto.Name) ?? camera.Name;
                 request.Location = Clean(dto.Location) ?? camera.Location;
                 request.StreamUrl = Clean(dto.StreamUrl) ?? camera.StreamUrl;
-                request.Models = dto.Models is null ? null : FormatModels(dto.Models);
+                request.Models = dto.Models is null ? null : FormatRequestedModels(dto.Models);
 
                 if (request.Name != camera.Name && await NameTakenAsync(departmentId, request.Name, camera.Id))
                     throw new ConflictException("A camera with this name already exists in your department.");
@@ -147,6 +149,7 @@ public class CameraRequestService : ICameraRequestService
 
     public async Task<CameraRequestDto> ApproveAsync(int id)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var request = await LoadPendingAsync(id);
         string? detail = null;
         Camera changedCamera = null!;
@@ -159,6 +162,9 @@ public class CameraRequestService : ICameraRequestService
                 if (await NameTakenAsync(request.DepartmentId, request.Name, exceptCameraId: null))
                     throw new ConflictException("A camera with this name was added meanwhile. Reject this request or rename the camera.");
 
+                var wanted = ParseModels(request.Models);
+                CameraModelRules.RequireEnabledModel(wanted.Count > 0);
+
                 var camera = new Camera
                 {
                     Name = request.Name,
@@ -166,7 +172,7 @@ public class CameraRequestService : ICameraRequestService
                     StreamUrl = request.StreamUrl,
                     DepartmentId = request.DepartmentId,
                     Health = CameraHealth.Offline,
-                    ModelConfigs = ParseModels(request.Models).Select(t => new CameraModelConfig { Type = t }).ToList(),
+                    ModelConfigs = wanted.Select(t => new CameraModelConfig { Type = t }).ToList(),
                     CreatedAt = UtcNow
                 };
                 _db.Cameras.Add(camera);
@@ -191,9 +197,14 @@ public class CameraRequestService : ICameraRequestService
                 if (request.Models is not null)
                 {
                     var wanted = ParseModels(request.Models);
+                    CameraModelRules.RequireEnabledModel(wanted.Count > 0);
                     _db.CameraModelConfigs.RemoveRange(camera.ModelConfigs.Where(m => !wanted.Contains(m.Type)).ToList());
-                    foreach (var type in wanted.Where(t => camera.ModelConfigs.All(m => m.Type != t)))
-                        camera.ModelConfigs.Add(new CameraModelConfig { Type = type });
+                    foreach (var type in wanted)
+                    {
+                        var existing = camera.ModelConfigs.FirstOrDefault(model => model.Type == type);
+                        if (existing is null) camera.ModelConfigs.Add(new CameraModelConfig { Type = type });
+                        else existing.IsEnabled = true;
+                    }
                 }
 
                 _audit.Add(AuditAction.CameraUpdated, nameof(Camera), camera.Id, camera.Name, $"From request #{request.Id}");
@@ -220,6 +231,7 @@ public class CameraRequestService : ICameraRequestService
         _audit.Add(AuditAction.CameraRequestApproved, nameof(CameraRequest), request.Id,
             $"{request.Type} camera · {detail ?? request.Name}", $"Requested by {request.RequestedBy.FullName}");
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         await _events.TryNotifyAsync(_logger, "CamerasChanged", n => n.CamerasChangedAsync(
             changedCamera.DepartmentId, cameraAction, changedCamera.Id,
@@ -281,11 +293,20 @@ public class CameraRequestService : ICameraRequestService
     private static string FormatModels(IEnumerable<DetectionType> models)
         => string.Join(",", models.Distinct().OrderBy(m => m));
 
+    private static string FormatRequestedModels(IReadOnlyCollection<DetectionType> models)
+    {
+        if (models.Any(model => !Enum.IsDefined(model)))
+            throw new BadRequestException("Choose a supported detection model.");
+
+        CameraModelRules.RequireEnabledModel(models.Count > 0);
+        return FormatModels(models);
+    }
+
     private static List<DetectionType> ParseModels(string? models)
         => string.IsNullOrEmpty(models)
             ? new()
             : models.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(m => Enum.TryParse<DetectionType>(m, out var t) ? t : (DetectionType?)null)
+                .Select(m => Enum.TryParse<DetectionType>(m, out var t) && Enum.IsDefined(t) ? t : (DetectionType?)null)
                 .Where(t => t.HasValue).Select(t => t!.Value)
                 .ToList();
 
@@ -294,7 +315,7 @@ public class CameraRequestService : ICameraRequestService
         Name = c.Name,
         Location = c.Location,
         StreamUrl = StreamUrlFor(c.StreamUrl),
-        Models = c.ModelConfigs.Select(m => m.Type).OrderBy(t => t).ToList()
+        Models = c.ModelConfigs.Where(m => m.IsEnabled).Select(m => m.Type).OrderBy(t => t).ToList()
     };
 
     // A request for an existing camera copies its address (Edit without a new one, Remove): an agent who
