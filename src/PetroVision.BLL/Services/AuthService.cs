@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PetroVision.BLL.DTOs;
@@ -144,12 +146,26 @@ public class AuthService : IAuthService
     public async Task<UserDto> UpdateProfileAsync(int userId, UpdateProfileDto dto)
     {
         var user = await LoadUserAsync(userId);
+        var fullName = Regex.Replace(dto.FullName.Trim(), @"\s+", " ");
         var email = dto.Email.Trim().ToLowerInvariant();
 
-        if (email != user.Email && await _db.Users.AnyAsync(u => u.Id != userId && u.Email == email))
-            throw new ConflictException("This email is already registered.");
+        if (fullName.Length < 3)
+            throw new BadRequestException("Enter a name with at least three characters.");
 
-        user.FullName = dto.FullName.Trim();
+        if (fullName == user.FullName && email == user.Email)
+            return ToDto(user);
+
+        if (email != user.Email)
+        {
+            if (string.IsNullOrEmpty(dto.CurrentPassword) || !BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+                throw new BadRequestException("Enter your current password to change your email.");
+            if (await _db.Users.AnyAsync(u => u.Id != userId && u.Email == email))
+                throw new ConflictException("This email is already registered.");
+
+            ClearResetCode(user);
+        }
+
+        user.FullName = fullName;
         user.Email = email;
 
         _audit.Add(AuditAction.ProfileUpdated, nameof(User), user.Id, user.FullName);
@@ -163,6 +179,12 @@ public class AuthService : IAuthService
     public async Task<LoginResponseDto> ChangePasswordAsync(int userId, ChangePasswordDto dto)
     {
         var user = await LoadUserAsync(userId);
+
+        if (dto.NewPassword.Length < 8 || Encoding.UTF8.GetByteCount(dto.NewPassword) > 72 ||
+            dto.NewPassword.Trim() != dto.NewPassword ||
+            !Regex.IsMatch(dto.NewPassword, @"\p{Lu}") || !Regex.IsMatch(dto.NewPassword, @"\p{Ll}") ||
+            !Regex.IsMatch(dto.NewPassword, "[0-9]"))
+            throw new BadRequestException("Use at least eight characters, with uppercase, lowercase and a number, up to 72 UTF-8 bytes and no outer spaces.");
 
         if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
             throw new BadRequestException("Current password is incorrect.");
@@ -288,6 +310,7 @@ public class AuthService : IAuthService
         DepartmentId = user.DepartmentId,
         DepartmentName = user.Department?.Name,
         MustChangePassword = user.MustChangePassword,
+        ProfilePhotoVersion = user.ProfilePhotoVersion,
         Permissions = user.Permissions.Select(p => p.Permission.ToString()).ToList()
     };
 }

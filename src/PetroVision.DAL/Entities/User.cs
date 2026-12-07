@@ -14,6 +14,7 @@ public class User
     public string? StatusReason { get; set; }   // e.g. why a sign-up request was rejected
     public int SignupAttempts { get; set; } = 1; // a rejected person may send the request again, up to SignupRules.MaxAttempts
     public bool MustChangePassword { get; set; } // set for accounts created with a temporary password
+    public Guid? ProfilePhotoVersion { get; set; }
 
     // Forgot password: hashed 6-digit code sent by email
     public string? PasswordResetCodeHash { get; set; }

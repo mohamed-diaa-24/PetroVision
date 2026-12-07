@@ -18,7 +18,9 @@ public class PetroVisionApiFactory : WebApplicationFactory<Program>
 {
     public const string ApiKey = "integration-tests-api-key";
 
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly SqliteConnection _connection = new(
+        $"Data Source=petrovision-{Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False");
+    private int _clientCount;
     public string EvidencePath { get; } = Path.Combine(Path.GetTempPath(), "petrovision-tests", Guid.NewGuid().ToString("N"));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -29,6 +31,8 @@ public class PetroVisionApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("Detection:ApiKey", ApiKey);
         builder.UseSetting("Evidence:Path", EvidencePath);
+        builder.UseSetting("ReverseProxy:TrustedNetworks:0", "127.0.0.0/8");
+        builder.UseSetting("Logging:EventLog:LogLevel:Default", "None");
         // The seeded cameras get no heartbeats in tests: keep their health as seeded.
         builder.UseSetting("CameraHealth:OfflineAfterSeconds", "0");
 
@@ -37,8 +41,17 @@ public class PetroVisionApiFactory : WebApplicationFactory<Program>
             // Replace the SQL Server registration with SQLite (EF Core 9+ keeps a configuration per provider).
             services.RemoveAll<DbContextOptions<PetroVisionDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<PetroVisionDbContext>>();
-            services.AddDbContext<PetroVisionDbContext>(o => o.UseSqlite(_connection));
+            // Keep one connection alive for storage, with separate connections for each request.
+            services.AddDbContext<PetroVisionDbContext>(o => o.UseSqlite(_connection.ConnectionString));
         });
+    }
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        // TestServer has no remote address. Each client represents a different caller behind the test proxy.
+        var clientId = Interlocked.Increment(ref _clientCount);
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", $"2001:db8::{clientId:x}");
     }
 
     protected override IHost CreateHost(IHostBuilder builder)

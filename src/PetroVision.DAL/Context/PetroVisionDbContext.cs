@@ -10,6 +10,7 @@ public class PetroVisionDbContext : DbContext
 
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<ProfilePhoto> ProfilePhotos => Set<ProfilePhoto>();
     public DbSet<AgentPermission> AgentPermissions => Set<AgentPermission>();
     public DbSet<Camera> Cameras => Set<Camera>();
     public DbSet<CameraModelConfig> CameraModelConfigs => Set<CameraModelConfig>();
@@ -26,6 +27,8 @@ public class PetroVisionDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PetroVisionDbContext).Assembly);
+        modelBuilder.Entity<ProfilePhoto>().HasOne(photo => photo.User)
+            .WithOne().HasForeignKey<ProfilePhoto>(photo => photo.UserId);
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

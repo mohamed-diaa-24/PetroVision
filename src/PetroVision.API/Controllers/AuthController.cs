@@ -46,12 +46,14 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpPut("me")]
+    [EnableRateLimiting(RateLimits.Auth)]
     public async Task<ActionResult<UserDto>> UpdateMe(UpdateProfileDto dto)
         => Ok(await _auth.UpdateProfileAsync(CurrentUserId(), dto));
 
     // Returns a new token: every other session is signed out.
     [Authorize]
     [HttpPost("change-password")]
+    [EnableRateLimiting(RateLimits.Auth)]
     public async Task<ActionResult<LoginResponseDto>> ChangePassword(ChangePasswordDto dto)
         => Ok(await _auth.ChangePasswordAsync(CurrentUserId(), dto));
 
