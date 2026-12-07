@@ -30,6 +30,7 @@ public sealed class CameraSecretsTests : IClassFixture<PetroVisionApiFactory>
             location = "Gate C",
             streamUrl = $"rtsp://admin:{Secret}@10.0.0.9:554/stream1",
             liveStreamUrl = "http://ai-ppe:8000/api/v1/stream/video",
+            models = new[] { new { type = "PPE" } },
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

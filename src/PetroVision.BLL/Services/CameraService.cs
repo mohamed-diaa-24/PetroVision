@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PetroVision.BLL.DTOs;
@@ -70,6 +71,7 @@ public class CameraService : ICameraService
         var departmentId = _user.DepartmentId
             ?? throw new ForbiddenException("Your account is not assigned to a department yet.");
 
+        var models = PrepareModels(dto.Models);
         var name = dto.Name.Trim();
 
         if (await _db.Cameras.AnyAsync(c => c.DepartmentId == departmentId && !c.IsDeleted && c.Name == name))
@@ -83,11 +85,7 @@ public class CameraService : ICameraService
             LiveStreamUrl = NormalizeLiveStreamUrl(dto.LiveStreamUrl),
             DepartmentId = departmentId,
             Health = CameraHealth.Offline,
-            ModelConfigs = dto.Models
-                .GroupBy(m => m.Type)
-                .Select(g => g.Last())
-                .Select(ToConfig)
-                .ToList(),
+            ModelConfigs = models.Select(ToConfig).ToList(),
             CreatedAt = UtcNow
         };
 
@@ -137,12 +135,13 @@ public class CameraService : ICameraService
 
     public async Task<CameraDto> UpdateModelsAsync(int id, List<CameraModelDto> models)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var camera = await Scoped()
             .Include(c => c.ModelConfigs)
             .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException("Camera not found.");
 
-        var incoming = models.GroupBy(m => m.Type).Select(g => g.Last()).ToList();
+        var incoming = PrepareModels(models);
 
         var toRemove = camera.ModelConfigs
             .Where(existing => incoming.All(m => m.Type != existing.Type))
@@ -167,11 +166,23 @@ public class CameraService : ICameraService
         }
 
         _audit.Add(AuditAction.CameraModelsUpdated, nameof(Camera), camera.Id, camera.Name,
-            incoming.Count == 0 ? "No models" : string.Join(", ", incoming.Select(m =>
+            string.Join(", ", incoming.Select(m =>
                 $"{m.Type} {(m.IsEnabled ? "on" : "off")} ≥{m.ConfidenceThreshold:0.00}")));
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return await ChangedAsync(camera, CameraChangeActions.Updated);
+    }
+
+    private static List<CameraModelDto> PrepareModels(List<CameraModelDto>? models)
+    {
+        models ??= [];
+        if (models.Any(model => model is null || !Enum.IsDefined(model.Type)))
+            throw new BadRequestException("Choose a supported detection model.");
+
+        var effective = models.GroupBy(model => model.Type).Select(group => group.Last()).ToList();
+        CameraModelRules.RequireEnabledModel(effective.Any(model => model.IsEnabled));
+        return effective;
     }
 
     // See MuteRules: pauses PPE alerts only, for a limited time, with a reason. Fire, smoke and falls keep alerting.

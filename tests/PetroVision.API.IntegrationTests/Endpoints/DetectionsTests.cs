@@ -149,9 +149,9 @@ public sealed class DetectionsTests : IClassFixture<PetroVisionApiFactory>
     public async Task Ai_engine_lists_every_camera_it_should_watch()
     {
         var (manager, _) = await ManagerAndCameraAsync();
-        var added = await manager.PostAsJsonAsync("/api/Cameras", new { name = "Fleet cam", location = "Gate F", streamUrl = "rtsp://admin:secret@10.0.0.40/stream1" });
+        var added = await manager.PostAsJsonAsync("/api/Cameras", new { name = "Fleet cam", location = "Gate F", streamUrl = "rtsp://admin:secret@10.0.0.40/stream1", models = new[] { new { type = "PPE" } } });
         var addedId = (await added.ReadAsync<HttpClientExtensions.CameraItem>()).Id;
-        var removed = await manager.PostAsJsonAsync("/api/Cameras", new { name = "Fleet gone", location = "Gate G", streamUrl = "rtsp://10.0.0.41/stream1" });
+        var removed = await manager.PostAsJsonAsync("/api/Cameras", new { name = "Fleet gone", location = "Gate G", streamUrl = "rtsp://10.0.0.41/stream1", models = new[] { new { type = "PPE" } } });
         var removedId = (await removed.ReadAsync<HttpClientExtensions.CameraItem>()).Id;
         await manager.DeleteAsync($"/api/Cameras/{removedId}");
 
