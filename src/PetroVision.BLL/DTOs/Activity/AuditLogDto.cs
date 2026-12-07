@@ -2,6 +2,8 @@ using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.DTOs;
 
+public sealed record ActivityActorDto(int Id, string Name);
+
 public class AuditLogDto
 {
     public int Id { get; set; }
