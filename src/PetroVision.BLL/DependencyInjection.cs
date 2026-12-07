@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<ICameraRequestService, CameraRequestService>();
         services.AddScoped<ISignupReviewService, SignupReviewService>();
         services.AddScoped<IAgentService, AgentService>();
+        services.AddScoped<IManagerService, ManagerService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<INotesService, NotesService>();
         services.AddScoped<IEvidenceService, EvidenceService>();

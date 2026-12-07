@@ -16,6 +16,8 @@ public static class RealtimeExtensions
         services.AddSignalR()
             .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddSingleton<IEventNotifier, SignalREventNotifier>();
+        services.AddSingleton<OpenUserSessions>();
+        services.AddSingleton<IOpenSessionRevoker>(sp => sp.GetRequiredService<OpenUserSessions>());
         return services;
     }
 
