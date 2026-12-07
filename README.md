@@ -97,7 +97,8 @@ which accounts exist; the user can ask for a new code after a minute.
 | Area | Endpoints | Who |
 |---|---|---|
 | Auth | `POST login`, `POST signup`, `GET/PUT me`, `POST change-password`, `POST forgot-password`, `POST reset-password` | public / signed in |
-| Departments | `GET /api/Departments`, `POST /api/Departments` | Owner |
+| Departments | `GET /api/Departments`, `GET /api/Departments/{id}`, `POST`, `PUT {id}`, `DELETE {id}` | Owner |
+| Managers | `GET /api/Managers`, `GET /api/Managers/{id}`, `POST`, `PUT {id}`, `DELETE {id}`, `POST {id}/reactivate` | Owner |
 | Dashboard | `GET /api/Dashboard` (department: counters, latest events, camera health, setup state, manager's pending requests; no stream addresses), `GET /api/Dashboard/owner` | Staff / Owner |
 | Cameras | `GET`, `GET {id}`, `GET {id}/live` (AI live view), `POST`, `PUT {id}`, `PUT {id}/models`, `PATCH {id}/mute`, `DELETE {id}` (soft), `POST test-connection` | Staff, ManageCameras, EditModelSettings |
 | Camera requests | `POST`, `GET mine`, `GET {id}`, `GET ?status=`, `POST {id}/approve`, `POST {id}/reject` | Staff / Manager |
@@ -114,6 +115,7 @@ which accounts exist; the user can ask for a new code after a minute.
 | Real-time | SignalR hub `/hubs/events` (see [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md)) | signed in |
 
 Notes:
+- Owners manage departments and managers. A department can be deleted only when it has no linked staff, cameras or operational history. Deactivating a manager preserves their record and ends their access. Created managers use the normal Forgot password flow with their work email to set their first password.
 - Public sign-up accepts identity and password. The owner creates facility departments and approves new accounts with an explicit role and department, or routes Safety Agent requests to an active department manager. Pending accounts cannot sign in. On upgrade, legacy pending assignments are cleared for owner review.
 - Every token carries a security stamp; changing permissions, status or password signs the user out.
 - Cameras are soft-deleted so alert / incident history is never lost.

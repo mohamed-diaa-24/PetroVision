@@ -75,8 +75,17 @@ public class CamerasController : ControllerBase
     // Use it directly as <img src=".../api/Cameras/2/live?access_token=...">.
     [HttpGet("{id:int}/live")]
     [Authorize(Policy = Policies.Staff)]
-    public async Task Live(int id, CancellationToken ct)
+    public async Task Live(int id, [FromServices] OpenUserSessions sessions, [FromServices] ISessionValidator validator, CancellationToken ct)
     {
+        var userId = int.Parse(User.FindFirst("sub")!.Value);
+        var isManager = User.IsInRole("Manager");
+        using var registration = isManager ? sessions.Register(userId, HttpContext.Abort) : null;
+        if (isManager && !await validator.IsCurrentAsync(userId, User.FindFirst("stamp")?.Value))
+        {
+            Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
         var camera = await _cameras.GetByIdAsync(id);   // 404 / 403 for other departments
         var source = !string.IsNullOrEmpty(camera.LiveStreamUrl) ? camera.LiveStreamUrl
             : _engine.IsConfigured ? _engine.CameraPath(id, "stream") + $"?fps={LiveStream.Fps}"

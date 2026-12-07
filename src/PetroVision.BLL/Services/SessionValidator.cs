@@ -20,6 +20,10 @@ public class SessionValidator : ISessionValidator
         _time = time;
     }
 
+    public Task<bool> IsCurrentAsync(int userId, string? securityStamp)
+        => string.IsNullOrEmpty(securityStamp) ? Task.FromResult(false)
+            : _db.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active && user.SecurityStamp == securityStamp);
+
     public async Task<bool> ValidateAsync(int userId, string? securityStamp)
     {
         if (string.IsNullOrEmpty(securityStamp)) return false;
@@ -35,7 +39,8 @@ public class SessionValidator : ISessionValidator
         if (user.LastActiveAt is null || now - user.LastActiveAt.Value > ActivityResolution)
         {
             user.LastActiveAt = now;
-            await _db.SaveChangesAsync();
+            try { await _db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return false; }
         }
 
         return true;
