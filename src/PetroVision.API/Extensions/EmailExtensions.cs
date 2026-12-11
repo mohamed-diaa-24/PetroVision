@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using PetroVision.API.Services;
 using PetroVision.BLL.Interfaces;
+using PetroVision.BLL.Settings;
 
 namespace PetroVision.API.Extensions;
 
@@ -11,6 +12,10 @@ public static class EmailExtensions
     public static IServiceCollection AddEmail(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddOptions<SignupEmailSettings>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .Validate(settings => settings.HasValidSignInUrl, "Email:SignInUrl must be an absolute HTTP or HTTPS URL without credentials.")
+            .ValidateOnStart();
 
         services.AddSingleton<IEmailSender>(sp =>
             sp.GetRequiredService<IOptions<EmailOptions>>().Value.IsConfigured

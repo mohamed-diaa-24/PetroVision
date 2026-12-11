@@ -42,9 +42,10 @@ services:
       # Requests from the frontend's nginx arrive from a Docker network address: trust its
       # X-Forwarded-For so the per-IP login rate limit sees the real user, not the proxy.
       ReverseProxy__TrustedNetworks__0: 172.16.0.0/12
-      # Real e-mails (password reset codes) through Gmail when both are set in .env; otherwise they go to the log.
+      # Real e-mails through Gmail when both credentials are set; otherwise they go to the API log.
       Email__Username: ${EMAIL_USERNAME:-}
       Email__Password: ${EMAIL_APP_PASSWORD:-}
+      Email__SignInUrl: ${FRONTEND_SIGN_IN_URL:-}
       # A camera the AI engine stops reporting is shown Offline after this many seconds (0 = never).
       CameraHealth__OfflineAfterSeconds: ${CAMERA_OFFLINE_AFTER_SECONDS:-45}
       # Live views and snapshots of every camera come from the AI engine (no per-camera setting)

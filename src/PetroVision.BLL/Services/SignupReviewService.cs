@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Email;
 using PetroVision.BLL.Exceptions;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Rules;
+using PetroVision.BLL.Settings;
 using PetroVision.DAL.Context;
 using PetroVision.DAL.Entities;
 using PetroVision.DAL.Enums;
@@ -19,9 +21,10 @@ public class SignupReviewService : ISignupReviewService
     private readonly IEmailSender _email;
     private readonly IEventNotifier _events;
     private readonly ILogger<SignupReviewService> _logger;
+    private readonly Uri? _signInUrl;
 
     public SignupReviewService(PetroVisionDbContext db, ICurrentUser user, IAuditLogger audit, IEmailSender email,
-        IEventNotifier events, ILogger<SignupReviewService> logger)
+        IEventNotifier events, ILogger<SignupReviewService> logger, IOptions<SignupEmailSettings> emailSettings)
     {
         _db = db;
         _user = user;
@@ -29,6 +32,7 @@ public class SignupReviewService : ISignupReviewService
         _email = email;
         _events = events;
         _logger = logger;
+        _signInUrl = emailSettings.Value.GetSignInUri();
     }
 
     // The pending users this reviewer is allowed to decide on.
@@ -104,7 +108,9 @@ public class SignupReviewService : ISignupReviewService
             user.DepartmentId);
         await SaveDecisionAsync(user);
 
-        await AfterDecisionAsync(user, EmailTemplates.SignupApproved(user.Email, user.FullName, user.Role.ToString(), user.Department?.Name), previousDepartment);
+        await AfterDecisionAsync(user,
+            EmailTemplates.SignupApproved(user.Email, user.FullName, user.Role, user.Department?.Name, _signInUrl),
+            previousDepartment);
         return ToDto(user);
     }
 

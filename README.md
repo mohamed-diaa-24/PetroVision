@@ -69,12 +69,14 @@ The old test pages in `frontend/` (`live-view.html`) still work. See [PetroVisio
 
 ## E-mail
 
-Password reset codes are sent as a branded HTML e-mail (with a plain-text version) from `EmailTemplates`.
+Account approvals, rejections and password reset codes use branded HTML e-mails with plain-text versions.
+After approval is saved, the applicant receives their assigned role and department. Configure the public sign-in URL to include a sign-in button in the approval email.
 
 | Setting | Where | Default |
 |---|---|---|
 | `Email:Username` | `.env` → `EMAIL_USERNAME` | empty (e-mails go to the log) |
 | `Email:Password` | `.env` → `EMAIL_APP_PASSWORD` | empty |
+| `Email:SignInUrl` | `.env` → `FRONTEND_SIGN_IN_URL` | empty (no button). Set the web app's HTTPS sign-in URL, such as `https://petrovision.example.com/sign-in`. |
 | `Email:Host` / `Port` / `EnableSsl` | appsettings or env | `smtp.gmail.com` / `587` / `true` |
 | `Email:FromName` | appsettings or env | `PetroVision 360` |
 

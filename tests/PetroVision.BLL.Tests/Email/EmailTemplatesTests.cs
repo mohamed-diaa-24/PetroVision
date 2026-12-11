@@ -1,4 +1,5 @@
 using PetroVision.BLL.Email;
+using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.Tests.Email;
 
@@ -36,10 +37,15 @@ public sealed class EmailTemplatesTests
     }
 
     [Fact]
-    public void An_approval_email_names_the_role_and_the_department()
+    public void An_approval_email_encodes_the_department_and_sign_in_link()
     {
-        var email = EmailTemplates.SignupApproved("nour@petrovision.test", "Nour A.", "Agent", "Unit 1");
+        var link = new Uri("https://petrovision.example.com/sign-in?region=eg&lang=en");
+        var email = EmailTemplates.SignupApproved("nour@petrovision.test", "Nour A.", UserRole.Agent, "Operations & Safety", link);
 
-        Assert.Contains("Agent account in Unit 1 is active", email.TextBody);
+        Assert.Contains("Role: Safety Agent", email.TextBody);
+        Assert.Contains("Department: Operations & Safety", email.TextBody);
+        Assert.Contains("Operations &amp; Safety", email.HtmlBody);
+        Assert.Contains("href=\"https://petrovision.example.com/sign-in?region=eg&amp;lang=en\"", email.HtmlBody);
+        Assert.Contains(link.AbsoluteUri, email.TextBody);
     }
 }
