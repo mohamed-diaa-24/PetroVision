@@ -16,6 +16,7 @@ namespace PetroVision.BLL.Tests.Services;
 // Sign-up review by the department manager, and sending a request again after a rejection.
 public sealed class SignupReviewTests : IDisposable
 {
+    private const string SignInUrl = "https://petrovision.example.com/sign-in";
     private readonly TestDatabase _database = new();
     private readonly FakeTimeProvider _time = TestClock.Create();
     private readonly FakeEmailSender _email = new();
@@ -35,7 +36,7 @@ public sealed class SignupReviewTests : IDisposable
         await using var db = _database.CreateContext();
         var me = FakeCurrentUser.For(reviewer);
         return await action(new SignupReviewService(db, me, new AuditLogger(db, me, _time), _email, _events,
-            NullLogger<SignupReviewService>.Instance));
+            NullLogger<SignupReviewService>.Instance, Options.Create(new SignupEmailSettings { SignInUrl = SignInUrl })));
     }
 
     private async Task<MessageResponseDto> SignUpAsync(string email = "nour@petrovision.test",
@@ -97,6 +98,32 @@ public sealed class SignupReviewTests : IDisposable
         Assert.Contains("Badge photo is unreadable", mail.TextBody);
         Assert.Contains("2 requests left", mail.TextBody);
         Assert.Equal(UserStatus.Rejected, (await UserByEmailAsync("nour@petrovision.test")).Status);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Manager, "Safety Manager")]
+    [InlineData(UserRole.Agent, "Safety Agent")]
+    public async Task Owner_approval_emails_the_applicant_the_assigned_access_once(UserRole role, string roleLabel)
+    {
+        var (unit, _) = await UnitAsync();
+        var owner = await OwnerAsync();
+        await SignUpAsync();
+        var applicant = await UserByEmailAsync("nour@petrovision.test");
+        var assignment = new ApproveSignupDto { Role = role, DepartmentId = unit.Id };
+
+        await AsAsync(owner, service => service.ApproveAsync(applicant.Id, assignment));
+        await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(owner, service => service.ApproveAsync(applicant.Id, assignment)));
+
+        var updated = await UserByEmailAsync(applicant.Email);
+        Assert.Equal(UserStatus.Active, updated.Status);
+        Assert.Equal(role, updated.Role);
+        Assert.Equal(unit.Id, updated.DepartmentId);
+        var email = Assert.Single(_email.Sent);
+        Assert.Equal(applicant.Email, email.To);
+        Assert.Contains($"Role: {roleLabel}", email.TextBody);
+        Assert.Contains($"Department: {unit.Name}", email.TextBody);
+        Assert.Contains($"href=\"{SignInUrl}\"", email.HtmlBody);
+        Assert.DoesNotContain("Passw0rd!", email.TextBody + email.HtmlBody);
     }
 
     [Fact]

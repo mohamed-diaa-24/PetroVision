@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using PetroVision.DAL.Enums;
 
 namespace PetroVision.BLL.Email;
 
@@ -54,28 +55,38 @@ public static class EmailTemplates
             Layout(title: "Reset your password", preheader: $"Your reset code is {code}. It expires in {minutes} minutes.", body));
     }
 
-    public static EmailMessage SignupApproved(string to, string fullName, string role, string? department)
+    public static EmailMessage SignupApproved(string to, string fullName, UserRole role, string? department, Uri? signInUrl)
     {
-        var where = string.IsNullOrWhiteSpace(department) ? "" : $" in {department}";
+        var roleName = role == UserRole.Manager ? "Safety Manager" : "Safety Agent";
         var name = WebUtility.HtmlEncode(fullName);
-        var whereHtml = WebUtility.HtmlEncode(where);
+        var departmentLine = string.IsNullOrWhiteSpace(department) ? null : $"Department: {department}";
+        var link = signInUrl?.AbsoluteUri;
+        const string instructions = "Sign in with your work email or employee ID and the password you chose when you signed up.";
 
         var text = new StringBuilder()
             .AppendLine($"Hello {fullName},")
             .AppendLine()
-            .AppendLine($"Your PetroVision 360 sign-up request was approved. Your {role} account{where} is active.")
+            .AppendLine("Your PetroVision 360 access request was approved. Your account is active, and you can sign in now.")
             .AppendLine()
-            .AppendLine("Sign in with your email or employee ID and the password you chose when you signed up.")
-            .ToString();
+            .AppendLine($"Role: {roleName}");
+        if (departmentLine is not null)
+            text.AppendLine(departmentLine);
+        text
+            .AppendLine()
+            .AppendLine(instructions);
+        if (link is not null)
+            text.AppendLine().AppendLine($"Sign in: {link}");
 
         var body = $"""
             {Heading("Your account is ready")}
             {Paragraph($"Hello {name},")}
-            {Paragraph($"Your sign-up request was approved. Your <strong style=\"color:{Ink};\">{WebUtility.HtmlEncode(role)}</strong> account{whereHtml} is active.")}
-            {Paragraph("Sign in with your email or employee ID and the password you chose when you signed up.")}
+            {Paragraph("Your access request was approved. Your account is active, and you can sign in now.")}
+            {Paragraph($"<strong>Role:</strong> {roleName}" + (departmentLine is null ? "" : $"<br><strong>Department:</strong> {WebUtility.HtmlEncode(department)}"))}
+            {Paragraph(instructions)}
+            {(link is null ? "" : SignInButton(WebUtility.HtmlEncode(link)))}
             """;
 
-        return new EmailMessage(to, "Your PetroVision 360 account is ready", text,
+        return new EmailMessage(to, "Your PetroVision 360 account is ready", text.ToString(),
             Layout(title: "Your account is ready", preheader: "Your sign-up request was approved.", body));
     }
 
@@ -120,6 +131,17 @@ public static class EmailTemplates
 
     private static string Paragraph(string html) =>
         $"""<p style="margin:0 0 16px;font-family:{Font};font-size:16px;line-height:24px;color:{Muted};">{html}</p>""";
+
+    private static string SignInButton(string url) =>
+        $"""
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td bgcolor="{Navy}" style="border-radius:8px;">
+              <a href="{url}" style="display:inline-block;padding:12px 20px;border-radius:8px;font-family:{Font};font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;">Sign in to PetroVision 360</a>
+            </td>
+          </tr>
+        </table>
+        """;
 
     private static string Note(string html) =>
         $"""
